@@ -285,6 +285,16 @@ iframe::-webkit-scrollbar,
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+.cogni-response-body,
+.cogni-response-body *,
+.cogni-gathered-card,
+.cogni-gathered-card * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
 }
 
 .cogni-msg.bot .cogni-msg-bubble {
@@ -1805,27 +1815,50 @@ body.is-resizing-slides iframe {
 }
 
 /* ==========================================================================
-   2-SLIDE SPLIT-SCREEN IDE WORKSPACE MODE
-   Right Slide: Fixed Ask Cos AI Panel (Zero Blink / Zero Shake / Zero Reload)
-   Left Slide: Interactive Portfolio Pages Viewport Frame
+   AUTOMATIC SPLIT-SCREEN DUAL CARD ARCHITECTURE (CHROME GEMINI WORKSPACE)
+   Left Slide: Framed Rounded Webpage Card | 8px Gutter | Right AI Side Panel Card
    ========================================================================== */
 @media (min-width: 769px) {
+  html.cogni-split-html {
+    background: #1a1b1f !important;
+    overflow: hidden !important;
+  }
+
   body.cogni-split-mode {
-    width: calc(100vw - var(--cogni-drawer-width, 440px)) !important;
-    max-width: calc(100vw - var(--cogni-drawer-width, 440px)) !important;
-    margin-right: var(--cogni-drawer-width, 440px) !important;
-    position: relative !important;
+    position: fixed !important;
+    top: 8px !important;
+    left: 8px !important;
+    bottom: 8px !important;
+    width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    max-width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    height: calc(100vh - 16px) !important;
+    margin: 0 !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55) !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), margin-right 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  body.cogni-split-mode #vfx-bg-canvas,
+  body.cogni-split-mode .aurora-backdrop {
+    width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    height: calc(100vh - 16px) !important;
+    top: 8px !important;
+    left: 8px !important;
+    border-radius: 14px !important;
   }
 
   body.cogni-split-mode nav,
   body.cogni-split-mode header,
   body.cogni-split-mode .nav {
-    width: calc(100vw - var(--cogni-drawer-width, 440px)) !important;
-    max-width: calc(100vw - var(--cogni-drawer-width, 440px)) !important;
+    width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    max-width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    left: 8px !important;
+    top: 8px !important;
     right: auto !important;
+    border-radius: 14px 14px 0 0 !important;
   }
 
   body.cogni-split-mode>*:not(.ask-cognisphere-pill-wrap):not(#cogniPageSlideFrame):not(#cogniLiveBlurOverlay):not(#cogniBottomAgentCard):not(#cogniSplitResizeDivider):not(script):not(style) {
@@ -1834,26 +1867,35 @@ body.is-resizing-slides iframe {
 
   .cogni-page-slide-frame {
     position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: calc(100vw - var(--cogni-drawer-width, 440px)) !important;
-    height: 100vh !important;
-    border: none !important;
-    box-shadow: 5px 0 30px rgba(0, 0, 0, 0.7) !important;
+    top: 8px !important;
+    left: 8px !important;
+    bottom: 8px !important;
+    width: calc(100vw - var(--cogni-drawer-width, 410px) - 24px) !important;
+    height: calc(100vh - 16px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55) !important;
     z-index: 9990 !important;
     background: #09090e !important;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.3s ease !important;
+    transition: opacity 0.25s ease !important;
   }
 
-  body.cogni-split-mode .cogni-page-slide-frame {
-    opacity: 1 !important;
-    pointer-events: auto !important;
+  body.cogni-split-mode .cogni-split-resize-divider {
+    right: calc(var(--cogni-drawer-width, 410px) + 8px) !important;
+    top: 8px !important;
+    bottom: 8px !important;
+    width: 8px !important;
   }
 
-  .ask-cognisphere-dropdown.open {
-    box-shadow: -10px 0 40px rgba(0, 0, 0, 0.8) !important;
+  .ask-cognisphere-dropdown {
+    top: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    height: calc(100vh - 16px) !important;
+    width: var(--cogni-drawer-width, 410px) !important;
+    border-radius: 16px !important;
   }
 }
 
@@ -1876,8 +1918,15 @@ body.is-resizing-slides iframe {
 }
 
 @keyframes cogniSomPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.08);
+  }
 }
 
 .cogni-som-target-box {
@@ -1994,10 +2043,29 @@ body.is-resizing-slides iframe {
   margin-bottom: 6px;
 }
 
-.cogni-card-badge.queued { background: rgba(255, 189, 46, 0.15); color: #ffbd2e; border: 1px solid rgba(255, 189, 46, 0.3); }
-.cogni-card-badge.running { background: rgba(96, 165, 250, 0.15); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.3); }
-.cogni-card-badge.done { background: rgba(0, 230, 118, 0.15); color: #00e676; border: 1px solid rgba(0, 230, 118, 0.3); }
-.cogni-card-badge.failed { background: rgba(255, 82, 82, 0.15); color: #ff5252; border: 1px solid rgba(255, 82, 82, 0.3); }
+.cogni-card-badge.queued {
+  background: rgba(255, 189, 46, 0.15);
+  color: #ffbd2e;
+  border: 1px solid rgba(255, 189, 46, 0.3);
+}
+
+.cogni-card-badge.running {
+  background: rgba(96, 165, 250, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+.cogni-card-badge.done {
+  background: rgba(0, 230, 118, 0.15);
+  color: #00e676;
+  border: 1px solid rgba(0, 230, 118, 0.3);
+}
+
+.cogni-card-badge.failed {
+  background: rgba(255, 82, 82, 0.15);
+  color: #ff5252;
+  border: 1px solid rgba(255, 82, 82, 0.3);
+}
 
 /* Step Mode Manual Next Release Button */
 .cogni-step-release-btn {
@@ -2067,9 +2135,17 @@ body.is-resizing-slides iframe {
   word-break: break-all;
 }
 
-.cogni-devtools-line.error { color: #ff5252; }
-.cogni-devtools-line.warn { color: #ffbd2e; }
-.cogni-devtools-line.network { color: #60a5fa; }
+.cogni-devtools-line.error {
+  color: #ff5252;
+}
+
+.cogni-devtools-line.warn {
+  color: #ffbd2e;
+}
+
+.cogni-devtools-line.network {
+  color: #60a5fa;
+}
 
 /* Jump to Highlight Evidence Button */
 .cogni-jump-highlight-btn {
@@ -2128,61 +2204,156 @@ body.is-resizing-slides iframe {
   color: #e2e8f0;
 }
 
-/* Antigravity Slash Command & @ Mention Autocomplete Popup */
+/* Chrome-Style Short Dark-Translucent @ Mention & Attachment Cards */
 .cogni-slash-popup,
 .cogni-mention-popup {
   position: absolute;
-  bottom: 60px;
-  left: 12px;
-  right: 12px;
-  background: #0d121f;
-  border: 1.5px solid rgba(0, 230, 118, 0.4);
-  border-radius: 10px;
-  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.85), 0 0 20px rgba(0, 230, 118, 0.2);
-  z-index: 99999;
-  max-height: 220px;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: rgba(14, 15, 20, 0.72) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 13px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  z-index: 9999998;
+  max-height: 204px;
   overflow-y: auto;
   display: none;
+  flex-direction: column;
+  gap: 2px;
   font-family: 'DM Sans', sans-serif;
   padding: 6px;
 }
 
 .cogni-slash-popup.active,
 .cogni-mention-popup.active {
-  display: block;
+  display: flex;
+}
+
+.cogni-mention-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 5px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.cogni-media-attach-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px 0 5px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.cogni-media-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d1d5db;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 5px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.cogni-media-attach-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .cogni-slash-item,
 .cogni-mention-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  min-height: 29px;
+  border-radius: 8px;
   color: #e2e8f0;
   cursor: pointer;
-  transition: background 0.15s ease;
-  font-size: 12.5px;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  font-size: 12px;
+}
+
+.cogni-mention-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cogni-mention-title-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #e8eaed;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cogni-slash-item:hover,
-.cogni-mention-item:hover {
-  background: rgba(0, 230, 118, 0.15);
-  color: #00e676;
+.cogni-mention-item:hover,
+.cogni-mention-item.kbd-active {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.cogni-mention-item.is-tagged {
+  border-color: rgba(96, 165, 250, 0.28);
+  background: rgba(96, 165, 250, 0.08);
 }
 
 .cogni-slash-cmd {
   font-family: 'DM Mono', monospace;
-  font-weight: 700;
-  color: #00e676;
-  background: rgba(0, 230, 118, 0.1);
+  font-weight: 600;
+  font-size: 11.5px;
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.12);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 5px;
+  width: fit-content;
 }
 
 .cogni-slash-desc {
   color: #94a3b8;
-  font-size: 11.5px;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-mention-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.07);
+  color: #94a3b8;
+}
+
+.cogni-mention-item.is-tagged .cogni-mention-badge {
+  background: rgba(0, 230, 118, 0.14);
+  color: #00e676;
 }
 
 /* Header Antigravity Model & Permission Selector */
@@ -2196,4 +2367,1356 @@ body.is-resizing-slides iframe {
   font-family: 'DM Mono', monospace;
   font-size: 10.5px;
   color: #60a5fa;
-}
+}
+
+/* ==========================================================================
+   CHROME-STYLE SIDE PANEL PRESENTATION (GEMINI SIDE PANEL LAYOUT)
+   ========================================================================== */
+.ask-cognisphere-dropdown {
+  background: radial-gradient(ellipse 95% 48% at 50% 22%, rgba(28, 52, 102, 0.42), #0f1014 70%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  padding: 12px 14px 14px !important;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.72) !important;
+  gap: 10px !important;
+}
+
+@media (max-width: 768px) {
+  .ask-cognisphere-dropdown {
+    border-radius: 20px 0 0 20px !important;
+  }
+}
+
+.cogni-ai-header {
+  padding-bottom: 4px !important;
+  border-bottom: none !important;
+}
+
+.cogni-ai-title {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  gap: 8px !important;
+  color: #9aa0a6 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.cogni-ai-title .cogni-ai-title-icon-wrap {
+  width: 22px !important;
+  height: 22px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.cogni-ai-title img {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+.cogni-ai-newchat,
+.cogni-ai-menu {
+  background: transparent;
+  border: none !important;
+  color: #9aa0a6;
+  font-size: 16px;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.cogni-ai-newchat:hover,
+.cogni-ai-menu:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.cogni-ai-close {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  color: #e8eaed !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  font-size: 14px !important;
+}
+
+.cogni-ai-close:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+/* Centered Welcome Hero ("Ask away!") */
+.cogni-welcome-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px 6px 6px;
+  gap: 12px;
+}
+
+.cogni-welcome-hero.hidden {
+  display: none !important;
+}
+
+.cogni-welcome-star {
+  width: 48px;
+  height: 48px;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 14px rgba(0, 230, 118, 0.35)) drop-shadow(0 0 20px rgba(96, 165, 250, 0.3));
+  animation: cogniStarFloat 4.5s ease-in-out infinite;
+}
+
+.cogni-welcome-star img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@keyframes cogniStarFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.06); }
+}
+
+.cogni-welcome-title {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.4px;
+  color: #f1f3f4;
+  line-height: 1.24;
+  margin-bottom: 14px;
+}
+
+.cogni-welcome-sub {
+  display: none !important;
+}
+
+/* Vertical Stack of Contextual Prompt Pills */
+.cogni-ai-prompts.chrome-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  margin-top: auto;
+  padding-bottom: 4px;
+}
+
+.cogni-ai-prompts.chrome-stack .cogni-prompt-chip {
+  background: #23252b !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  color: #e3e5e8 !important;
+  font-size: 12.5px !important;
+  font-weight: 400;
+  padding: 9px 16px !important;
+  border-radius: 999px !important;
+  max-width: 100%;
+  text-align: left;
+  line-height: 1.35;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important;
+}
+
+.cogni-ai-prompts.chrome-stack .cogni-prompt-chip:hover {
+  background: #2c2f37 !important;
+  border-color: rgba(96, 165, 250, 0.45) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.cogni-ai-chat-body.idle-hidden {
+  display: none !important;
+}
+
+/* Bottom Dock: Active Context + Sharing Card + Composer */
+.cogni-side-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+
+.cogni-context-tab-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(180deg, rgba(28, 43, 78, 0.56), rgba(22, 27, 42, 0.94));
+  border: 1px solid rgba(112, 158, 255, 0.34);
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  font-size: 12.5px;
+  color: #e8eaed;
+}
+
+.cogni-context-tab-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cogni-context-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.cogni-context-pill-btn {
+  background: #2a2d36;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e8eaed;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.cogni-context-pill-btn:hover {
+  background: #353944;
+  border-color: rgba(0, 230, 118, 0.45);
+  color: #00e676;
+}
+
+/* Combined Sharing Card & Composer Container */
+.cogni-composer-shell {
+  background: #202227;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 20px;
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.2s ease;
+}
+
+.cogni-composer-shell:focus-within {
+  border-color: rgba(0, 230, 118, 0.42);
+}
+
+.cogni-sharing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+  color: #bdc1c6;
+}
+
+.cogni-sharing-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cogni-sharing-dot {
+  width: 15px;
+  height: 15px;
+  color: #9aa0a6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cogni-sharing-bar.paused .cogni-sharing-dot {
+  opacity: 0.45;
+}
+
+.cogni-sharing-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-sharing-toggle {
+  background: transparent;
+  border: none !important;
+  color: #9aa0a6;
+  cursor: pointer;
+  font-size: 13px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cogni-sharing-toggle:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.ask-cognisphere-input-row.chrome-composer {
+  background: transparent !important;
+  border-radius: 0 !important;
+  padding: 2px 0 0 !important;
+  gap: 6px !important;
+}
+
+.ask-cognisphere-input-row.chrome-composer .ask-cognisphere-input {
+  min-width: 0 !important;
+  font-size: 13px !important;
+  color: #e8eaed !important;
+}
+
+.ask-cognisphere-input-row.chrome-composer .ask-cognisphere-search-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #e8eaed !important;
+  width: 30px !important;
+  height: 30px !important;
+  font-size: 13px !important;
+}
+
+.ask-cognisphere-input-row.chrome-composer .ask-cognisphere-search-btn:hover {
+  background: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+.cogni-composer-plus {
+  background: transparent;
+  border: none !important;
+  color: #bdc1c6;
+  font-size: 18px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.cogni-composer-plus:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.cogni-mode-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #e8eaed;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.cogni-mode-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(0, 230, 118, 0.4) !important;
+}
+
+.cogni-pages-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: linear-gradient(180deg, rgba(35, 52, 92, 0.45), rgba(24, 27, 36, 0.98) 38%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(138, 174, 255, 0.24);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 999999;
+}
+
+.cogni-pages-popover.active {
+  display: flex;
+}
+
+.cogni-page-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #e8eaed;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.cogni-page-opt:hover {
+  background: rgba(0, 230, 118, 0.14);
+  color: #00e676;
+}
+
+.cogni-page-opt span.tag {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: #9aa0a6;
+}
+
+/* Fix split-frame visibility: only display iframe when actively showing a secondary page */
+body.cogni-split-mode .cogni-page-slide-frame[data-active="true"] {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Shared Crisp Inline Vector Icon Alignment */
+.cogni-svg {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.cogni-svg-sm {
+  width: 13px;
+  height: 13px;
+}
+
+.cogni-svg-lg {
+  width: 17px;
+  height: 17px;
+}
+
+/* ==========================================================================
+   AI TOP 3-DOTS CHAT DETAILS MENU, HISTORY DRAWER & + BROWSER ALL POPUP
+   ========================================================================== */
+.cogni-chat-name-pill {
+  font-size: 13px;
+  font-weight: 500;
+  color: #e8eaed;
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cogni-chat-name-pill::-webkit-scrollbar {
+  display: none;
+}
+
+.cogni-chat-name-pill.is-scrolling {
+  text-overflow: clip;
+}
+
+/* Top-right 3-dots Chat Options Popover */
+.cogni-ai-menu-popover {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  width: 266px;
+  background: linear-gradient(180deg, rgba(35, 52, 92, 0.45), rgba(24, 27, 36, 0.98) 42%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(138, 174, 255, 0.24);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 9999999;
+}
+
+.cogni-menu-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 6px;
+}
+
+.cogni-ai-menu-popover.active {
+  display: flex;
+}
+
+.cogni-menu-details-header {
+  padding: 8px 10px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  margin-bottom: 4px;
+}
+
+.cogni-menu-chat-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-menu-chat-meta {
+  font-size: 11px;
+  color: #93a3b8;
+  margin-top: 2px;
+}
+
+.cogni-menu-rename-row {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  border-radius: 10px;
+  margin-bottom: 4px;
+}
+
+.cogni-menu-rename-row.active {
+  display: flex;
+}
+
+.cogni-menu-rename-input {
+  width: 100%;
+  background: #101218;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 12px;
+  padding: 6px 9px;
+  outline: none;
+}
+
+.cogni-menu-rename-input:focus {
+  border-color: #60a5fa;
+}
+
+.cogni-menu-rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cogni-menu-rename-actions button {
+  border: none;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.cogni-rename-save {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.cogni-rename-cancel {
+  background: rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+}
+
+.cogni-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: #e8eaed;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cogni-menu-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.cogni-menu-item.danger:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.cogni-menu-item-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cogni-menu-item-hint {
+  font-size: 10.5px;
+  color: #9aa0a6;
+}
+
+/* Saved Chat History Drawer inside Side Panel */
+.cogni-history-drawer {
+  position: absolute;
+  inset: 52px 10px 10px 10px;
+  background: linear-gradient(180deg, rgba(32, 48, 84, 0.42), rgba(21, 24, 32, 0.98) 38%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(138, 174, 255, 0.22);
+  border-radius: 16px;
+  padding: 12px;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 9999995;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.cogni-history-drawer.active {
+  display: flex;
+}
+
+.cogni-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cogni-history-head-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.cogni-history-actions-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cogni-history-btn-sm {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.cogni-history-btn-sm:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.cogni-history-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+
+.cogni-history-card {
+  background: #1d2029;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 11px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.cogni-history-card:hover {
+  background: #242834;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.cogni-history-card.current {
+  border-color: rgba(0, 230, 118, 0.5);
+}
+
+.cogni-history-card-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.cogni-history-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-history-card-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-history-card-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cogni-history-icon-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: none;
+  color: #cbd5e1;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cogni-history-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+/* Inline Toast Feedback inside Side Panel */
+.cogni-toast {
+  position: absolute;
+  bottom: 132px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: #111827;
+  border: 1px solid rgba(0, 230, 118, 0.45);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 6px 13px;
+  border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 9999999;
+  white-space: nowrap;
+}
+
+.cogni-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* + Button "All Browser Tabs & Media" Short Dark-Translucent Popup */
+.cogni-browser-all-popup {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: rgba(14, 15, 20, 0.72) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 13px;
+  padding: 7px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 224px;
+  z-index: 9999997;
+}
+
+.cogni-browser-all-popup.active {
+  display: flex;
+}
+
+.cogni-browser-all-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.cogni-browser-all-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 2px;
+}
+
+.cogni-browser-tab-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cogni-browser-tab-row:hover {
+  background: rgba(96, 165, 250, 0.1);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+.cogni-browser-tab-row.is-active {
+  border-color: rgba(0, 230, 118, 0.38);
+  background: rgba(0, 230, 118, 0.06);
+}
+
+.cogni-browser-tab-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.cogni-browser-tab-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cogni-browser-tab-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #f1f5f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-browser-tab-sub {
+  font-size: 10px;
+  color: #94a3b8;
+  font-family: 'DM Mono', monospace;
+}
+
+.cogni-browser-tab-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cogni-tab-live-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #00e676;
+  background: rgba(0, 230, 118, 0.14);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.cogni-tab-tagged-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.16);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+/* Shared 3-dots Button + Refresh/Remove Menu for Tag Pills & Side-Tab Rows */
+.cogni-tag-dots-btn {
+  background: transparent;
+  border: none !important;
+  color: #9aa0a6;
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cogni-tag-dots-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.cogni-attached-chip {
+  position: relative;
+  padding: 3px 5px 3px 9px !important;
+  gap: 4px !important;
+}
+
+.cogni-attached-remove {
+  background: transparent;
+  border: none !important;
+  color: #93c5fd;
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cogni-attached-remove:hover {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+.cogni-attached-chip.refreshed {
+  border-color: #00e676 !important;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.35);
+}
+
+.cogni-attached-label {
+  cursor: pointer;
+}
+
+.cogni-tag-dots-menu {
+  position: fixed;
+  min-width: 168px;
+  background: linear-gradient(180deg, rgba(35, 52, 92, 0.45), rgba(24, 27, 36, 0.98) 45%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(138, 174, 255, 0.25);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 99999999;
+}
+
+.cogni-tag-dots-menu.active {
+  display: flex;
+}
+
+.cogni-tag-dots-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 9px;
+  color: #e2e8f0;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cogni-tag-dots-opt:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.cogni-tag-dots-opt.remove:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+/* ==========================================================================
+   USER QUERY DOUBLE-TAP ACTION BAR, BOT COPY/META FOOTER & EXEC AUTO-FOLD
+   ========================================================================== */
+.cogni-msg.user {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cogni-msg.user .cogni-msg-bubble {
+  cursor: pointer;
+  user-select: text;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cogni-msg.user .cogni-msg-bubble:active {
+  transform: scale(0.985);
+}
+
+.cogni-user-meta-bar {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 5px;
+  max-width: 94%;
+  background: #1a1d26;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 11px;
+  padding: 6px 9px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  animation: cogniMetaFadeIn 0.16s ease;
+}
+
+.cogni-msg.user.show-meta .cogni-user-meta-bar {
+  display: flex;
+}
+
+@keyframes cogniMetaFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.cogni-user-meta-stamp {
+  font-size: 10px;
+  color: #94a3b8;
+  font-family: 'DM Mono', monospace;
+  white-space: nowrap;
+}
+
+.cogni-user-meta-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cogni-msg-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cogni-msg-act-btn:hover {
+  background: rgba(96, 165, 250, 0.18);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #ffffff;
+}
+
+.cogni-msg-act-btn.copied {
+  border-color: rgba(0, 230, 118, 0.55);
+  color: #00e676;
+}
+
+.cogni-inline-edit-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  width: 100%;
+  min-width: 220px;
+}
+
+.cogni-inline-edit-input {
+  width: 100%;
+  background: #0f1117;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 12.5px;
+  padding: 6px 9px;
+  outline: none;
+}
+
+.cogni-inline-edit-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* AI Main Content Footer Bar (Copy Main Answer, Retry, Read Aloud, Day/Date/Time) */
+.cogni-bot-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cogni-bot-actions-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cogni-bot-meta-stamp {
+  font-size: 10px;
+  color: #8b95a5;
+  font-family: 'DM Mono', monospace;
+}
+
+/* Auto-Folding Wrapper ONLY for AI Executed DOM Stages (keeps main content visible!) */
+.cogni-exec-fold {
+  background: rgba(18, 22, 31, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 11px;
+  padding: 6px 9px;
+  margin-bottom: 8px;
+  transition: border-color 0.2s ease;
+}
+
+.cogni-exec-fold[open] {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.cogni-exec-fold > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  user-select: none;
+}
+
+.cogni-exec-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cogni-exec-fold-badge {
+  font-size: 10px;
+  font-family: 'DM Mono', monospace;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 230, 118, 0.14);
+  color: #00e676;
+}
+
+.cogni-exec-fold[open] .cogni-exec-fold-badge {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+}
+
+.cogni-exec-fold-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Browser URL Bar inside + All Browser Tabs Popup (works with other pages/sites) */
+.cogni-browser-url-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.cogni-browser-url-input {
+  flex: 1;
+  min-width: 0;
+  background: #101218;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #e8eaed;
+  font-size: 11.5px;
+  padding: 5px 8px;
+  outline: none;
+}
+
+.cogni-browser-url-input:focus {
+  border-color: #60a5fa;
+}
+
+.cogni-browser-url-go {
+  background: #2563eb;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cogni-browser-url-go:hover {
+  background: #1d4ed8;
+}
+
+.cogni-sent-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+  max-width: 100%;
+}
+
+.cogni-sent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  font-size: 11px;
+  line-height: 1.2;
+  max-width: 210px;
+}
+
+.cogni-sent-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-sent-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.cogni-file-read-fold {
+  background: rgba(18, 22, 30, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.cogni-file-read-fold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  color: #cbd5e1;
+  user-select: none;
+}
+
+.cogni-file-read-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cogni-file-read-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.cogni-file-read-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+
+.cogni-file-read-body {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cogni-file-read-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cogni-file-read-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.cogni-file-read-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cogni-file-read-name {
+  color: #f1f5f9;
+  font-weight: 600;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cogni-file-read-meta {
+  color: #94a3b8;
+  font-size: 11px;
+  margin-top: 2px;
+}

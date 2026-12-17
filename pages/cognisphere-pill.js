@@ -17,10 +17,219 @@
     );
   }
 
-  function getDynamicPageIntro() {
-    const pageTitle = (document.querySelector('h1, h2, .hero-title, .page-title')?.innerText || document.title || 'Active Document').trim();
-    const subHeading = (document.querySelector('.hero-subtitle, .section-desc, .lead-text, p')?.innerText || '').trim();
-    return `👋 Welcome to <strong>${escapeHTML(pageTitle)}</strong>!<br><br>${escapeHTML(subHeading.slice(0, 180))}<br><br>⚡ Ask Cos AI is dynamically inspecting your live document tree. Ask any question or command page DOM actions!`;
+  function svgIcon(paths, cls = 'cogni-svg') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  }
+
+  const COGNI_ICONS = {
+    refresh: svgIcon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>'),
+    dots: svgIcon('<circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/>'),
+    close: svgIcon('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
+    plus: svgIcon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+    sparkle: svgIcon('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>'),
+    edit: svgIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>'),
+    history: svgIcon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><polyline points="12 7 12 12 15.5 14"/>'),
+    share: svgIcon('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>'),
+    download: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+    tabs: svgIcon('<rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="4" x2="9" y2="9"/>'),
+    trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>'),
+    globe: svgIcon('<circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>'),
+    send: svgIcon('<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>'),
+    external: svgIcon('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
+    clock: svgIcon('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>', 'cogni-svg cogni-svg-sm'),
+    copy: svgIcon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 'cogni-svg cogni-svg-sm'),
+    speaker: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>', 'cogni-svg cogni-svg-sm'),
+    home: svgIcon('<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h5v-5h4v5h5V9.5"/>'),
+    academics: svgIcon('<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/>'),
+    certificates: svgIcon('<circle cx="12" cy="9" r="6"/><path d="M8.5 14l-1.5 7 5-2.5 5 2.5-1.5-7"/>'),
+    help: svgIcon('<path d="M12 21s-7-4.5-7-10a5 5 0 0 1 9-3 5 5 0 0 1 5 3c0 5.5-7 10-7 10z"/>'),
+    geargo: svgIcon('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>'),
+    gramaseva: svgIcon('<path d="M11 20A7 7 0 0 1 4 13V4h9a7 7 0 0 1 7 7v9h-9z"/><path d="M4 20l9-9"/>'),
+    byteloop: svgIcon('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    cognicoder: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
+    admins: svgIcon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    resume: svgIcon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/>'),
+    file: svgIcon('<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>', 'cogni-svg cogni-svg-sm'),
+    image: svgIcon('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>', 'cogni-svg cogni-svg-sm'),
+    audio: svgIcon('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 'cogni-svg cogni-svg-sm'),
+    video: svgIcon('<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>', 'cogni-svg cogni-svg-sm')
+  };
+
+  function getActivePageMeta() {
+    const frame = document.getElementById('cogniPageSlideFrame');
+    const isFrameShowing = !!(frame && document.body.classList.contains('cogni-split-mode') && frame.dataset.active === 'true' && frame.style.display !== 'none');
+    let filename = 'index.html';
+    let fullHref = window.location.href;
+    let rawTitle = (document.title || 'Active Page').trim();
+    let isCrossOrigin = false;
+
+    if (isFrameShowing) {
+      fullHref = frame.dataset.targetUrl || frame.getAttribute('src') || window.location.href;
+      try {
+        const frameDoc = frame.contentDocument || (frame.contentWindow ? frame.contentWindow.document : null);
+        if (frameDoc && frameDoc.body) {
+          if (frame.contentWindow && frame.contentWindow.location && frame.contentWindow.location.href !== 'about:blank') {
+            fullHref = frame.contentWindow.location.href;
+          }
+          if (frameDoc.title) rawTitle = frameDoc.title.trim();
+        }
+      } catch (e) {
+        isCrossOrigin = true;
+      }
+      try {
+        const u = new URL(fullHref, window.location.href);
+        if (u.origin !== window.location.origin) {
+          isCrossOrigin = true;
+          rawTitle = u.hostname;
+        }
+      } catch (e) { }
+    }
+
+    try {
+      filename = getCleanFilename(fullHref) || 'index.html';
+    } catch (e) {
+      filename = getCleanFilename(window.location.href) || 'index.html';
+    }
+
+    const shortMap = {
+      'index.html': 'Abhiram Reddy Portfolio',
+      'academics.html': 'Academics & Semester Vault',
+      'certificates.html': 'Verified Credentials',
+      'admins.html': 'Admin Wiring Board',
+      'ai-future.html': 'CogniCoder AI Lab',
+      'resume.html': 'Interactive Resume',
+      'help.html': 'HELP Platform',
+      'geargo.html': 'GearGo Platform',
+      'gramaseva.html': 'Gramaseva Platform',
+      'byteloop.html': 'BytesLoop Platform'
+    };
+
+    const isKnownPortfolioPage = !isCrossOrigin && Object.prototype.hasOwnProperty.call(shortMap, filename);
+    let dynamicShort = shortMap[filename];
+    if (!isKnownPortfolioPage) {
+      try {
+        const u = new URL(fullHref, window.location.href);
+        dynamicShort = rawTitle && rawTitle !== filename ? rawTitle.slice(0, 32) : (u.hostname || filename);
+      } catch (e) {
+        dynamicShort = rawTitle.slice(0, 32) || filename;
+      }
+    }
+
+    return {
+      filename,
+      fullHref,
+      isCrossOrigin,
+      isKnownPortfolioPage,
+      title: rawTitle,
+      shortName: dynamicShort || rawTitle.slice(0, 28)
+    };
+  }
+
+  function getDynamicPagePrompts() {
+    const meta = getActivePageMeta();
+    const { filename, isKnownPortfolioPage, isCrossOrigin, title } = meta;
+    const promptSets = {
+      'index.html': [
+        'Explain the objective of the HELP project',
+        'Describe the concept behind BytesLoop',
+        "List Kummitha Abhiram Reddy's technical skills"
+      ],
+      'academics.html': [
+        'What is Abhiram’s CGPA and Semester 1 & 2 SGPA?',
+        'List all B.Tech subjects and PDF study notes',
+        'Open Semester 2 marks memo'
+      ],
+      'certificates.html': [
+        'List all verified certifications and hackathon honors',
+        'Explain Udbhav 2K24 and Cisco certifications',
+        'Open Udbhav 2K24 Hackathon Certificate'
+      ],
+      'admins.html': [
+        'Explain how actions flow in the Admin Wiring Board',
+        'List the engineering team members for HELP and GearGo',
+        'Open HELP Admin Portal link'
+      ],
+      'help.html': [
+        'Explain the objective of the HELP project',
+        'How does HELP connect people in emergencies?',
+        'Who is HELP built for?'
+      ],
+      'geargo.html': [
+        'Explain how GearGo student equipment rental works',
+        'What equipment can students rent on GearGo?',
+        'How does GearGo ensure trust and safety?'
+      ],
+      'gramaseva.html': [
+        'Explain who Gramaseva is built for',
+        'How does Gramaseva connect rural and urban workers?',
+        'What impact is Gramaseva building toward?'
+      ],
+      'byteloop.html': [
+        'Describe the concept behind BytesLoop',
+        'How does the BytesLoop credit economy work?',
+        'Who wastes the most mobile data?'
+      ],
+      'ai-future.html': [
+        'List the coding labs available in CogniCoder',
+        'Explain the TrafficViolations DBMS lab task',
+        'Summarize B.Tech 2nd Year curriculum labs'
+      ],
+      'resume.html': [
+        'Summarize Abhiram Reddy’s education and projects',
+        'List key technical skills and achievements',
+        'Show contact details and GitHub/LinkedIn links'
+      ]
+    };
+
+    if (isKnownPortfolioPage && promptSets[filename]) {
+      return promptSets[filename];
+    }
+
+    // Universal dynamic prompts for ANY external/other website or custom page
+    const activeDoc = getActiveDoc();
+    let firstHeading = '';
+    try {
+      if (!isCrossOrigin && activeDoc) {
+        firstHeading = (activeDoc.querySelector('h1, h2, .title')?.innerText || '').trim().slice(0, 40);
+      }
+    } catch (e) { }
+    const subjectLabel = firstHeading || title || 'this page';
+    return [
+      `Summarize the main content of "${subjectLabel}"`,
+      'List key sections, headings, and links on this page',
+      'Explain what this page is about and what actions are available'
+    ];
+  }
+
+  function updateSharingContext() {
+    const meta = getActivePageMeta();
+    const tabNameEl = document.getElementById('cogniContextTabName');
+    const sharingLabelEl = document.getElementById('cogniSharingLabel');
+    const promptsWrap = document.getElementById('cogniAiPrompts');
+    const resetBtn = document.getElementById('cogniContextActionBtn');
+    const frame = document.getElementById('cogniPageSlideFrame');
+    const isFrameShowing = !!(frame && frame.dataset.active === 'true');
+
+    if (tabNameEl) tabNameEl.textContent = meta.shortName;
+    if (sharingLabelEl) {
+      const paused = document.body.dataset.cogniSharingPaused === 'true';
+      sharingLabelEl.textContent = paused
+        ? `Sharing paused (${meta.title})`
+        : `Sharing '${meta.title}'`;
+    }
+    if (resetBtn) {
+      resetBtn.textContent = isFrameShowing ? 'Current Tab' : 'Move here';
+      resetBtn.dataset.mode = isFrameShowing ? 'reset' : 'pages';
+    }
+    if (promptsWrap) {
+      const prompts = getDynamicPagePrompts();
+      promptsWrap.innerHTML = prompts
+        .map(p => `<button type="button" class="cogni-prompt-chip" data-prompt="${escapeHTML(p)}">${escapeHTML(p)}</button>`)
+        .join('');
+    }
+    if (typeof window.renderCogniBrowserTabs === 'function') {
+      window.renderCogniBrowserTabs();
+    }
   }
 
   function ensurePageSlideFrame() {
@@ -29,6 +238,7 @@
       frame = document.createElement('iframe');
       frame.id = 'cogniPageSlideFrame';
       frame.className = 'cogni-page-slide-frame';
+      frame.dataset.active = 'false';
       frame.setAttribute('frameborder', '0');
       document.body.appendChild(frame);
     }
@@ -38,7 +248,7 @@
   function getActiveDoc() {
     try {
       const frame = document.getElementById('cogniPageSlideFrame');
-      if (frame && document.body.classList.contains('cogni-split-mode') && frame.style.display !== 'none') {
+      if (frame && document.body.classList.contains('cogni-split-mode') && frame.dataset.active === 'true' && frame.style.display !== 'none') {
         const frameDoc = frame.contentDocument || (frame.contentWindow ? frame.contentWindow.document : null);
         if (frameDoc && frameDoc.body && frameDoc.body.children.length > 0) {
           return frameDoc;
@@ -51,7 +261,7 @@
   function getActiveWindow() {
     try {
       const frame = document.getElementById('cogniPageSlideFrame');
-      if (frame && document.body.classList.contains('cogni-split-mode') && frame.style.display !== 'none' && frame.contentWindow) {
+      if (frame && document.body.classList.contains('cogni-split-mode') && frame.dataset.active === 'true' && frame.style.display !== 'none' && frame.contentWindow) {
         return frame.contentWindow;
       }
     } catch (e) { }
@@ -64,6 +274,7 @@
     try {
       const cur = new URL(currentUrl || window.location.href);
       const tgt = new URL(targetUrl, cur.href);
+      if (cur.origin !== tgt.origin) return false;
       const curFile = (cur.pathname.split('/').pop() || 'index.html').toLowerCase();
       const tgtFile = (tgt.pathname.split('/').pop() || 'index.html').toLowerCase();
       if (curFile === tgtFile) return true;
@@ -90,16 +301,27 @@
     }
   }
 
-  function loadPageInLeftSlide(targetUrl) {
+  function loadPageInLeftSlide(targetUrl, afterLoadFn) {
     if (!targetUrl) return false;
 
-    // Same-page safety check: If target is current page, do NOT load iframe of self
+    // Same-page safety check: If target is current page, hide secondary iframe while keeping Chrome split side panel open!
     if (isSamePageUrl(targetUrl, window.location.href)) {
       const frame = document.getElementById('cogniPageSlideFrame');
       if (frame) {
+        frame.dataset.active = 'false';
         frame.style.display = 'none';
       }
-      document.body.classList.remove('cogni-split-mode');
+      if (window.innerWidth > 768 && document.body.classList.contains('ai-card-open')) {
+        document.body.classList.add('cogni-split-mode');
+        document.documentElement.classList.add('cogni-split-html');
+      } else {
+        document.body.classList.remove('cogni-split-mode');
+        document.documentElement.classList.remove('cogni-split-html');
+      }
+      updateSharingContext();
+      if (typeof afterLoadFn === 'function') {
+        setTimeout(() => { try { afterLoadFn(document, window); } catch (e) { } }, 60);
+      }
       return true;
     }
 
@@ -108,8 +330,11 @@
       resolvedUrl = new URL(targetUrl, window.location.href).href;
     } catch (e) { }
 
-    // Force activation of split-screen IDE workspace mode so target frame opens visibly on screen
-    document.body.classList.add('cogni-split-mode');
+    // Force activation of split-screen workspace mode so target frame opens visibly on screen
+    if (window.innerWidth > 768) {
+      document.body.classList.add('cogni-split-mode');
+      document.documentElement.classList.add('cogni-split-html');
+    }
     document.body.classList.add('ai-card-open');
 
     const dropdown = document.getElementById('askCognispherePillDropdown');
@@ -118,38 +343,52 @@
     }
 
     const frame = ensurePageSlideFrame();
+    frame.dataset.active = 'true';
+    frame.dataset.targetUrl = resolvedUrl;
     frame.style.display = 'block';
 
-    if (frame.getAttribute('src') !== resolvedUrl) {
-      try {
-        frame.setAttribute('src', resolvedUrl);
-      } catch (e) { }
-    }
-
-    frame.onload = function () {
+    const runPostLoad = () => {
       try {
         const frameDoc = frame.contentDocument || (frame.contentWindow ? frame.contentWindow.document : null);
         if (frameDoc) {
-          frameDoc.addEventListener('click', (e) => {
-            const link = e.target.closest('a[href]');
-            if (link) {
-              const href = link.getAttribute('href');
-              if (href && !href.startsWith('#') && !href.startsWith('javascript:') && !href.startsWith('mailto:') && !href.startsWith('tel:') && !href.startsWith('http')) {
-                e.preventDefault();
-                e.stopPropagation();
-                loadPageInLeftSlide(href);
+          if (!frameDoc.dataset.cogniHooked) {
+            frameDoc.dataset.cogniHooked = 'true';
+            frameDoc.addEventListener('click', (e) => {
+              const link = e.target.closest('a[href]');
+              if (link) {
+                const href = link.getAttribute('href');
+                if (href && !href.startsWith('#') && !href.startsWith('javascript:') && !href.startsWith('mailto:') && !href.startsWith('tel:') && !href.startsWith('http')) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  loadPageInLeftSlide(href);
+                }
               }
-            }
-          }, true);
+            }, true);
+          }
 
           const dupPill = frameDoc.getElementById('askCognispherePillWrap');
           if (dupPill) dupPill.remove();
           const dupDiv = frameDoc.getElementById('cogniSplitResizeDivider');
           if (dupDiv) dupDiv.remove();
+
+          if (typeof afterLoadFn === 'function') {
+            setTimeout(() => { try { afterLoadFn(frameDoc, frame.contentWindow || window); } catch (e) { } }, 180);
+          }
         }
       } catch (e) { }
+      updateSharingContext();
     };
 
+    if (frame.getAttribute('src') === resolvedUrl) {
+      runPostLoad();
+    } else {
+      frame.onload = runPostLoad;
+      try {
+        frame.setAttribute('src', resolvedUrl);
+      } catch (e) { }
+    }
+
+    updateSharingContext();
     return true;
   }
 
@@ -599,468 +838,80 @@
 
   window.showCogniRunReportModal = showCogniRunReportModal;
 
-  // ==========================================================================
-  // IN-PAGE CHAT TO DOM COPILOT ENGINE (Pin-to-Pin Live Copilot Specification)
-  // Mode Classifier -> Page Inspector -> Indirect Reasoner -> Translator -> Executor
-  // ==========================================================================
+  let cogniControlMode = 'auto'; // 'auto' | 'dom' | 'answer'
 
-  const InPageCopilot = {
-    // 1. Mode Intent Classifier
-    classifyIntent(instruction) {
-      if (!instruction) return 'answer';
-      const text = instruction.toLowerCase().trim();
-
-      const actKeywords = ['click', 'open', 'navigate', 'scroll', 'type', 'fill', 'input', 'select', 'press', 'go to', 'take me to'];
-      const questionKeywords = ['what', 'why', 'where', 'how', 'when', 'who', 'is', 'are', 'can', 'could', 'tell', 'explain', 'describe'];
-
-      const hasAct = actKeywords.some(k => text.includes(k));
-      const hasQuestion = questionKeywords.some(k => text.startsWith(k) || text.includes(k));
-
-      if (hasAct && hasQuestion) return 'mixed';
-      if (hasAct) return 'act';
-      return 'answer';
-    },
-
-    // 2. Page & Open Card Deep Inspection (Section Maps, Element Indexes, Chunks, Modals)
-    inspectPage() {
-      const activeDoc = getActiveDoc();
-      const sectionMap = [];
-
-      // Priority 1: Check for Active Open Cards / Modals on screen
-      const activeModals = Array.from(activeDoc.querySelectorAll('.modal.open, .modal.active, .modal.show, #docModal.open, .card-is-open, .expanded, .modal-body, [role="dialog"]'));
-      activeModals.forEach((modal, idx) => {
-        const title = (modal.querySelector('h1, h2, h3, h4, h5, .modal-title, .doc-title, .card-title')?.innerText || `Active Open Card ${idx + 1}`).trim();
-        const text = (modal.innerText || modal.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 1500);
-        if (text.length > 5) {
-          sectionMap.push({
-            id: `CARD_${idx + 1}`,
-            heading: `📌 OPEN CARD: ${title}`,
-            element: modal,
-            rect: modal.getBoundingClientRect(),
-            textChunk: text,
-            isCard: true
-          });
-        }
-      });
-
-      // Priority 2: Query standard page sections and content containers
-      const sections = Array.from(activeDoc.querySelectorAll('section, article, main, header, footer, .academics-card, .project-card, .cert-card, .resume-section, .doc-card, .notes-subject-card, .notes-card, table, tr, div[id], p'));
-      sections.forEach((sec, idx) => {
-        if (sec.closest('.ask-cognisphere-pill-wrap, .cogni-live-blur-overlay, #cogniScreenshotModal')) return;
-        const textChunk = (sec.innerText || sec.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 1000);
-        if (textChunk.length < 10) return;
-
-        const secId = `S${sectionMap.length + 1}`;
-        const rect = sec.getBoundingClientRect();
-        const heading = (sec.querySelector('h1, h2, h3, h4, h5, .section-title, .card-title, .doc-title, th')?.innerText || sec.getAttribute('id') || secId).trim();
-
-        sectionMap.push({
-          id: secId,
-          heading: heading,
-          element: sec,
-          rect: { yTop: Math.round(rect.top + window.scrollY), yBottom: Math.round(rect.bottom + window.scrollY) },
-          textChunk: textChunk,
-          isCard: false
-        });
-      });
-
-      // Priority 3: Fallback full active document body text chunk
-      if (sectionMap.length === 0 && activeDoc.body) {
-        sectionMap.push({
-          id: 'FULL_DOC',
-          heading: activeDoc.title || 'Live Document Content',
-          element: activeDoc.body,
-          rect: { yTop: 0, yBottom: 1000 },
-          textChunk: (activeDoc.body.innerText || activeDoc.body.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 3000),
-          isCard: false
-        });
-      }
-
-      const interactiveElements = Array.from(activeDoc.querySelectorAll(
-        'a[href], button, input, select, textarea, [role="button"], [onclick], .doc-card, .project-card, .cert-card, .academics-card, .wps-link-card'
-      )).filter(el => {
-        if (el.closest('.ask-cognisphere-pill-wrap, .cogni-live-blur-overlay')) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      });
-
-      const elementIndex = interactiveElements.map((el, idx) => {
-        const r = el.getBoundingClientRect();
-        const isVisible = r.top >= 0 && r.bottom <= window.innerHeight;
-        return {
-          id: `el:${idx + 1}`,
-          element: el,
-          tagName: el.tagName.toLowerCase(),
-          role: el.getAttribute('role') || el.tagName.toLowerCase(),
-          text: (el.innerText || el.value || el.getAttribute('title') || '').trim().slice(0, 60),
-          rect: r,
-          visible: isVisible
-        };
-      });
-
-      return {
-        url: window.location.href,
-        title: activeDoc.title || 'Page',
-        sectionMap: sectionMap,
-        elementIndex: elementIndex
-      };
-    },
-
-    // 3. Direct & Indirect Q&A Evidence Reasoner (Reads open cards & opened pages fully)
-    answerQuestion(userQuery, inspection) {
-      const q = userQuery.toLowerCase().trim();
-      const stopWords = new Set(['what', 'is', 'are', 'my', 'the', 'in', 'a', 'an', 'on', 'for', 'me', 'show', 'tell', 'give', 'can', 'you', 'where', 'which', 'who', 'explain', 'describe']);
-      const tokens = q.split(/\s+/).map(t => t.replace(/[^a-z0-9]/gi, '')).filter(t => t.length >= 2 && !stopWords.has(t));
-
-      let bestSection = null;
-      let highestScore = -1;
-
-      inspection.sectionMap.forEach(sec => {
-        let score = 0;
-        const txt = sec.textChunk.toLowerCase();
-
-        // Bonus score for open card content
-        if (sec.isCard) score += 15;
-
-        tokens.forEach(t => {
-          if (txt.includes(t)) score += 10;
-        });
-
-        if (score > highestScore) {
-          highestScore = score;
-          bestSection = sec;
-        }
-      });
-
-      // Fallback: If no strict section match, use full document text or top section
-      if (!bestSection || highestScore <= 0) {
-        if (inspection.sectionMap.length > 0) {
-          bestSection = inspection.sectionMap[0];
-        }
-      }
-
-      if (!bestSection) {
-        const activeDoc = getActiveDoc();
-        const fullText = (activeDoc.body ? activeDoc.body.innerText : '').slice(0, 500);
-        return {
-          found: true,
-          heading: activeDoc.title || 'Active Page',
-          evidence: fullText || 'Inspected active live document tree.',
-          targetElement: activeDoc.body
-        };
-      }
-
-      // Extract matching evidence lines
-      const lines = bestSection.textChunk.split(/(?<=[.?!])\s+/).filter(l => l.length > 5);
-      const matchingLines = lines.filter(line => tokens.some(t => line.toLowerCase().includes(t))).slice(0, 5);
-
-      const evidence = matchingLines.length > 0 ? matchingLines.join(' ') : bestSection.textChunk.slice(0, 350);
-
-      return {
-        found: true,
-        heading: bestSection.heading,
-        evidence: evidence,
-        targetElement: bestSection.element
-      };
-    },
-
-    // 4. Translator: Chat Instruction -> DOM JSON Instruction Ops
-    translateToOps(intent, targetEl, userText, inspection) {
-      const ops = [];
-      const section = inspection.sectionMap.find(s => s.element === targetEl) || inspection.sectionMap[0];
-      const targetId = section ? section.id : 'S1';
-
-      ops.push({ op: "say", text: `Analyzing prompt: "${userText}"` });
-      ops.push({ op: "scroll_to", target: targetId, element: targetEl });
-      ops.push({ op: "move_cursor", target: targetEl });
-      ops.push({ op: "highlight", target: targetEl, note: `Evidence grounded from ${section ? section.heading : 'DOM'}` });
-
-      if (intent === 'act' || intent === 'mixed') {
-        ops.push({ op: "click", target: targetEl });
-      }
-
-      ops.push({ op: "read", target: targetId });
-      ops.push({ op: "wait", for: "dom_stable" });
-
-      return ops;
-    },
-
-    // 5. Executor with Virtual Cursor Eased Path & Real Mouse Events
-    async executeOps(ops, statusCallback) {
-      for (const op of ops) {
-        if (statusCallback) statusCallback(this.describeOp(op));
-
-        const el = op.element;
-        if (op.op === 'scroll_to' && el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          await new Promise(r => setTimeout(r, 100));
-        } else if (op.op === 'move_cursor' && el) {
-          animateAgentCursorTo(el);
-          await new Promise(r => setTimeout(r, 80));
-        } else if (op.op === 'highlight' && el) {
-          applyLiveSpotlight(el);
-          await new Promise(r => setTimeout(r, 80));
-        } else if (op.op === 'click' && el) {
-          animateAgentCursorTo(el);
-          await new Promise(r => setTimeout(r, 50));
-          try {
-            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-            el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-            el.click();
-          } catch (e) { }
-        } else if (op.op === 'wait') {
-          await new Promise(r => setTimeout(r, 50));
-        }
-      }
-    },
-
-    describeOp(op) {
-      if (op.op === 'scroll_to') return `Scrolling to section ${op.target}...`;
-      if (op.op === 'move_cursor') return `Moving live agent cursor...`;
-      if (op.op === 'highlight') return `Highlighting evidence on screen...`;
-      if (op.op === 'click') return `Clicking target element...`;
-      if (op.op === 'read') return `Reading section payload...`;
-      return `Processing step ${op.op}...`;
-    }
+  const COGNISPHERE_TAB_ROUTES = {
+    index: { page: 'index.html', label: 'Portfolio Main' },
+    home: { page: 'index.html', label: 'Portfolio Main' },
+    academics: { page: 'academics.html', label: 'Academic Vault' },
+    certificates: { page: 'certificates.html', label: 'Verified Credentials' },
+    help: { page: 'help.html', label: 'HELP Platform' },
+    geargo: { page: 'geargo.html', label: 'GearGo Rental' },
+    gramaseva: { page: 'gramaseva.html', label: 'Gramaseva Connect' },
+    byteloop: { page: 'byteloop.html', label: 'BytesLoop Credits' },
+    bytesloop: { page: 'byteloop.html', label: 'BytesLoop Credits' },
+    cognicoder: { page: 'ai-future.html', label: 'CogniCoder Lab' },
+    admins: { page: 'admins.html', label: 'Admin Wiring Board' },
+    resume: { page: 'resume.html', label: 'Developer Resume' }
   };
 
-  // ==========================================================================
-  // PIN-TO-PIN AUTONOMOUS BROWSER & SCREEN CONTROL AGENT ARCHITECTURE
-  // (Observer -> Dynamic Planner -> Action Executor -> Verifier -> Memory -> Safety)
-  // ==========================================================================
-
-  const PinObserver = {
-    activeMarks: [],
-
-    observe(doc) {
-      const activeDoc = doc || getActiveDoc();
-      const interactiveElements = Array.from(activeDoc.querySelectorAll(
-        'a[href], button, input, select, textarea, [role="button"], [onclick], ' +
-        '.doc-card, .project-card, .cert-card, .academics-card, .wps-link-card, .notes-subject-card, .notes-card, .card, .btn, section, article'
-      )).filter(el => {
-        if (el.closest('.ask-cognisphere-pill-wrap, .cogni-live-blur-overlay, #cogniSomOverlayContainer')) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && el.ownerDocument.defaultView.getComputedStyle(el).display !== 'none';
-      });
-
-      const elementsMap = [];
-      interactiveElements.forEach((el, index) => {
-        const idx = index + 1;
-        const rect = el.getBoundingClientRect();
-        const tagName = el.tagName.toLowerCase();
-        const role = el.getAttribute('role') || tagName;
-        const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-
-        function buildPath(node) {
-          if (!node || !node.tagName) return 'body';
-          const stack = [];
-          let curr = node;
-          while (curr && curr.tagName && curr.tagName.toLowerCase() !== 'html' && stack.length < 4) {
-            let tag = curr.tagName.toLowerCase();
-            if (curr.id) tag += `#${curr.id}`;
-            else if (curr.className && typeof curr.className === 'string') {
-              const cls = curr.className.split(/\s+/).filter(c => c && !c.startsWith('cogni'))[0];
-              if (cls) tag += `.${cls}`;
-            }
-            stack.unshift(tag);
-            curr = curr.parentElement;
-          }
-          return stack.join(' > ');
-        }
-
-        elementsMap.push({
-          index: idx,
-          element: el,
-          tagName: tagName,
-          role: role,
-          text: text,
-          selector: buildPath(el),
-          rect: { x: Math.round(rect.left), y: Math.round(rect.top), w: Math.round(rect.width), h: Math.round(rect.height) }
-        });
-      });
-
-      return {
-        url: window.location.href,
-        title: activeDoc.title || 'Portfolio Main',
-        elements: elementsMap
-      };
-    },
-
-    drawSetOfMarksOverlay(observedElements) {
-      // Do not render yellow badges over page elements directly
-      this.clearSetOfMarksOverlay();
-    },
-
-    clearSetOfMarksOverlay() {
-      const activeDoc = getActiveDoc();
-      const overlayContainer = activeDoc.getElementById('cogniSomOverlayContainer');
-      if (overlayContainer) overlayContainer.innerHTML = '';
-      this.activeMarks = [];
+  function resolveAttachedOrMentionRoute(instruction) {
+    const str = String(instruction || '');
+    const m = str.match(/@([a-z0-9_-]+)/i);
+    if (m && COGNISPHERE_TAB_ROUTES[m[1].toLowerCase()]) {
+      return COGNISPHERE_TAB_ROUTES[m[1].toLowerCase()];
     }
-  };
-
-  const PinPlanner = {
-    createGoalTree(userTask) {
-      const subgoals = [
-        { id: 1, text: `Observe viewport & DOM accessibility tree for task: "${userTask}"`, status: "pending" },
-        { id: 2, text: `Ground target element via Set-of-Marks visual index`, status: "pending" },
-        { id: 3, text: `Execute Action Space interaction & self-heal fallback if needed`, status: "pending" },
-        { id: 4, text: `Verify state mutation & synthesize payload output`, status: "pending" }
-      ];
-
-      return {
-        task: userTask,
-        goal: `Fulfill task: ${userTask}`,
-        subgoals: subgoals,
-        stepCount: 0
-      };
-    },
-
-    decideNextStep(goalTree, observation, lastActionResult) {
-      goalTree.stepCount++;
-      const pendingSubgoal = goalTree.subgoals.find(s => s.status === 'pending' || s.status === 'running');
-
-      if (!pendingSubgoal) {
-        return { action: { type: 'done', result: 'All subgoals completed successfully.' } };
-      }
-
-      pendingSubgoal.status = 'running';
-
-      const terms = goalTree.task.toLowerCase().split(/\s+/).filter(t => t.length > 2);
-      let bestMatch = null;
-      let maxScore = -1;
-
-      observation.elements.forEach(item => {
-        let score = 0;
-        terms.forEach(term => {
-          if (item.text.toLowerCase().includes(term)) score += 10;
-          if (item.selector.toLowerCase().includes(term)) score += 8;
-        });
-        if (score > maxScore) {
-          maxScore = score;
-          bestMatch = item;
-        }
-      });
-
-      return {
-        subgoalId: pendingSubgoal.id,
-        thought: `Targeting DOM element index [${bestMatch ? bestMatch.index : 1}] matching task keywords`,
-        plan_update: { current_subgoal: pendingSubgoal.text },
-        action: {
-          type: 'inspect_and_highlight',
-          index: bestMatch ? bestMatch.index : 1,
-          targetElement: bestMatch ? bestMatch.element : null,
-          selector: bestMatch ? bestMatch.selector : 'body',
-          text: bestMatch ? bestMatch.text : goalTree.task
-        }
-      };
+    if (typeof window !== 'undefined' && Array.isArray(window.cogniAttachedTabs) && window.cogniAttachedTabs.length > 0) {
+      const first = window.cogniAttachedTabs[0];
+      if (first && first.page) return { page: first.page, label: first.label || first.page };
     }
-  };
+    return null;
+  }
 
-  const PinActionExecutor = {
-    execute(action, observation) {
-      const targetEl = action.targetElement || (observation.elements[action.index - 1] ? observation.elements[action.index - 1].element : null);
-
-      if (!targetEl) {
-        return { success: false, reason: "Element index not resolved in DOM tree. Self-healing fallback triggered." };
-      }
-
-      try {
-        targetEl.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-        applyLiveSpotlight(targetEl);
-
-        if (action.type === 'click') {
-          targetEl.click();
-        }
-
-        return {
-          success: true,
-          actionType: action.type,
-          targetSelector: action.selector,
-          targetText: (targetEl.innerText || targetEl.value || '').trim().slice(0, 50)
-        };
-      } catch (err) {
-        try {
-          targetEl.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-          return { success: true, selfHealed: true };
-        } catch (retryErr) {
-          return { success: false, error: err.message };
-        }
-      }
-    }
-  };
-
-  const PinVerifier = {
-    verify(actionResult, observationBefore, observationAfter) {
-      if (!actionResult.success) {
-        return { status: 'fail', feedback: actionResult.reason || 'Action execution failed' };
-      }
-      return { status: 'success', feedback: 'State mutation verified. Target element payload extracted from DOM.' };
-    }
-  };
-
-  const PinMemory = {
-    history: [],
-    workingFacts: [],
-
-    recordStep(stepData) {
-      this.history.push(stepData);
-      if (this.history.length > 10) this.history.shift();
-    },
-
-    addFact(fact) {
-      this.workingFacts.push(fact);
-    },
-
-    clear() {
-      this.history = [];
-      this.workingFacts = [];
-    }
-  };
-
-  const PinSafetyGuard = {
-    maxSteps: 15,
-    checkSafety(action, stepCount) {
-      if (stepCount > this.maxSteps) {
-        return { safe: false, reason: "Step limit budget exceeded (max 15 steps)." };
-      }
-      return { safe: true };
-    }
-  };
-
-  const PinLoggerRecorder = {
-    logs: [],
-    log(step, thought, action, result) {
-      this.logs.push({
-        timestamp: new Date().toISOString(),
-        step: step,
-        thought: thought,
-        action: action,
-        result: result
-      });
-    }
-  };
+  function extractSubTargetQuery(rawText, pageUrl) {
+    const cleanPageName = getCleanFilename(pageUrl || '').replace('.html', '');
+    const stripped = String(rawText || '')
+      .replace(/@[a-z0-9_-]+/gi, ' ')
+      .replace(/\b(please|open|click|navigate|go\s+to|take\s+me\s+to|switch\s+to|move\s+to|show|view|find|the|tab|page|section|card|in|on)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!stripped) return '';
+    const pageAliases = new Set(['index', 'home', 'portfolio', 'main', 'academics', 'academic', 'vault', 'certificates', 'certificate', 'credentials', 'help', 'geargo', 'gramaseva', 'byteloop', 'bytesloop', 'cognicoder', 'ai-future', 'admins', 'admin', 'resume', cleanPageName]);
+    const remainingTokens = stripped.toLowerCase().split(/\s+/).filter(t => t && !pageAliases.has(t));
+    return remainingTokens.join(' ').trim();
+  }
 
   const AiIntentAnalyzer = {
     parseUserInstruction(instruction) {
       if (!instruction) return { isDomCommand: false, action: 'chat' };
-      const text = instruction.toLowerCase().trim();
+      const rawText = instruction.toLowerCase().trim();
+      const text = rawText.replace(/@[a-z0-9_-]+/gi, ' ').replace(/\s+/g, ' ').trim();
+
+      // Bare @tab mention navigates to that tab
+      if (!text && /@[a-z0-9_-]+/i.test(rawText)) {
+        return { isDomCommand: true, action: 'navigate', targetText: rawText, originalText: instruction };
+      }
 
       // Greetings check
       if (/^(hi|hello|hey|greetings|good morning|good afternoon|good evening|howdy|sup|whats up|what's up|how are you|how r u|bye|thanks|thank you)(\s+|$|!|\?)/i.test(text)) {
         return { isDomCommand: false, action: 'chat' };
       }
 
-      // Explicit Action Verbs Matching
-      const actionMatch = text.match(/(click|open|navigate|go to|show|scroll|type|fill|input|select|press|find|view|take me to)\s+(.+)/i);
+      if (cogniControlMode === 'answer') {
+        return { isDomCommand: false, action: 'chat' };
+      }
+
+      // Explicit Action Verbs Matching (high priority DOM control)
+      const actionMatch = text.match(/^(please\s+)?(click|open|navigate|go to|show|scroll|type|fill|input|select|press|find|view|take me to|close|expand|switch|reset)\s+(.+)/i);
       if (actionMatch) {
-        const verb = actionMatch[1].toLowerCase();
-        const rawTarget = actionMatch[2].trim();
+        const verb = actionMatch[2].toLowerCase();
+        const rawTarget = actionMatch[3].trim();
         let action = 'click';
         if (verb === 'scroll') action = 'scroll';
         else if (verb === 'type' || verb === 'fill' || verb === 'input') action = 'type';
-        else if (verb === 'navigate' || verb === 'go to' || verb === 'take me to') action = 'navigate';
+        else if (verb === 'navigate' || verb === 'go to' || verb === 'take me to' || verb === 'switch') action = 'navigate';
+        else if (verb === 'close') action = 'close';
+        else if (verb === 'reset') action = 'reset';
 
         return {
           isDomCommand: true,
@@ -1071,20 +922,23 @@
       }
 
       // Scroll Keyword Triggers
-      if (text.includes('scroll')) {
+      if (/\bscroll\b/i.test(text)) {
         return { isDomCommand: true, action: 'scroll', targetText: text, originalText: instruction };
       }
 
-      // Specific Page Route & Action Target Triggers
-      const domActionKeywords = ['geargo', 'byteloop', 'gramaseva', 'help', 'academics', 'certificates', 'admins', 'admin', 'resume', 'projects', 'project', 'portal', 'button', 'card', 'download'];
-      const hasDomActionKey = domActionKeywords.some(k => text.includes(k));
-      if (hasDomActionKey) {
-        return { isDomCommand: true, action: 'click', targetText: text, originalText: instruction };
+      // Question Words indicate Informational / Q&A Intent (NOT DOM Click Action)
+      if (
+        cogniControlMode !== 'dom' &&
+        (/^(who|what|why|where|how|when|can you|could you|tell me|explain|describe|list|summarize|compare|which|is there|give me)\b/i.test(text) || text.endsWith('?'))
+      ) {
+        return { isDomCommand: false, action: 'chat' };
       }
 
-      // Question Words indicate Informational / Q&A Intent (NOT DOM Click Action)
-      if (/^(who|what|why|where|how|when|can you|tell me|explain|describe|which|is there)\s+/i.test(text)) {
-        return { isDomCommand: false, action: 'chat' };
+      // Specific Page Route & Action Target Triggers (bare nouns like "certificates", "open geargo")
+      const domActionKeywords = ['geargo', 'byteloop', 'bytesloop', 'gramaseva', 'help', 'academics', 'certificates', 'admins', 'admin', 'resume', 'projects', 'project', 'portal', 'button', 'card', 'download', 'cognicoder', 'skills', 'about', 'contact', 'index'];
+      const hasDomActionKey = domActionKeywords.some(k => text.includes(k));
+      if (hasDomActionKey || cogniControlMode === 'dom') {
+        return { isDomCommand: true, action: 'click', targetText: text, originalText: instruction };
       }
 
       return { isDomCommand: false, action: 'chat' };
@@ -1202,22 +1056,22 @@
           label: 'HELP Emergency Life Provider'
         },
         {
-          keys: ['byteloop', 'studio', 'software', 'lab', 'game', 'creative'],
+          keys: ['byteloop', 'bytesloop', 'mobile data', 'credits', 'zero waste', 'studio'],
           pages: ['byteloop.html', 'admins.html'],
-          navText: 'Admins',
-          label: 'ByteLoop Studio'
+          navText: 'BytesLoop',
+          label: 'BytesLoop Platform'
         },
         {
-          keys: ['admin', 'admins', 'portal', 'dashboard', 'control', 'setting', 'settings', 'user list', 'system control'],
+          keys: ['admin', 'admins', 'portal', 'dashboard', 'control', 'setting', 'settings', 'user list', 'system control', 'wiring'],
           pages: ['admins.html'],
           navText: 'Admins',
-          label: 'Admin Management Portal'
+          label: 'Admin Wiring Board'
         },
         {
-          keys: ['ai future', 'future of ai', 'roadmap', 'antigravity', 'deep learning', 'agentic', 'vision'],
+          keys: ['cognicoder', 'ai future', 'future of ai', 'coding lab', 'dbms lab', 'roadmap', 'antigravity'],
           pages: ['ai-future.html'],
-          navText: 'AI Future',
-          label: 'AI Future & Vision Roadmap'
+          navText: 'CogniCoder',
+          label: 'CogniCoder AI Lab'
         },
         {
           keys: ['home', 'main', 'index', 'portfolio', 'hero'],
@@ -1243,9 +1097,23 @@
       });
 
       const activeDoc = getActiveDoc();
+      const activeWin = getActiveWindow();
+
+      // Handle direct in-page scroll commands (e.g. "scroll down", "scroll to skills", "scroll to top")
+      if (/^(scroll|jump|go)\s+(down|up|top|bottom|to\s+top|to\s+bottom)$/i.test(rawQ)) {
+        return {
+          element: activeDoc.body,
+          label: rawQ,
+          isNavRedirect: false,
+          isScrollDirective: true,
+          scrollDir: rawQ,
+          isMatched: true
+        };
+      }
 
       if (matchedConcept && highestConceptScore >= 5) {
-        const currentFilename = getCleanFilename(window.location.href);
+        let currentFilename = 'index.html';
+        try { currentFilename = getCleanFilename(activeWin.location.href); } catch (e) { currentFilename = getCleanFilename(window.location.href); }
         const isAlreadyOnPage = matchedConcept.pages.some(p => getCleanFilename(p) === currentFilename);
 
         if (!isAlreadyOnPage) {
@@ -1363,11 +1231,13 @@
         document.body.classList.add('ai-card-open');
         if (window.innerWidth > 768) {
           document.body.classList.add('cogni-split-mode');
+          document.documentElement.classList.add('cogni-split-html');
         }
         if (wrap) wrap.classList.add('card-is-open');
         if (state.isMinimized) {
           dropdown.classList.add('minimized');
         }
+        updateSharingContext();
       }
     } catch (e) { }
   }
@@ -1379,7 +1249,7 @@
       document.body.insertAdjacentHTML('beforeend', `<div class="cogni-live-blur-overlay" id="cogniLiveBlurOverlay"></div>`);
     }
 
-    const initialIntroText = getDynamicPageIntro();
+    const pageMeta = getActivePageMeta();
 
     const pillHTML = `
       <div class="ask-cognisphere-pill-wrap" id="askCognispherePillWrap">
@@ -1395,87 +1265,192 @@
           <div class="cogni-ai-header" id="cogniAiHeader">
             <div class="cogni-ai-title">
               <div class="cogni-ai-title-icon-wrap">
-                <img src="../images/cognisphere-icon-trimmed.svg" alt="Ask Cos AI" onerror="if(!this.dataset.retry){this.dataset.retry=1;this.src='images/cognisphere-icon-trimmed.svg';}else{this.src='../images/cognicoder-ai-logo.png';}">
+                <img src="../images/cognisphere-icon-trimmed.svg" alt="CogniSphere AI" onerror="if(!this.dataset.retry){this.dataset.retry=1;this.src='images/cognisphere-icon-trimmed.svg';}else{this.src='../images/cognicoder-ai-logo.png';}">
               </div>
-              <span>Ask Cos AI</span>
+              <span id="cogniHeaderBrandName">CogniSphere</span>
+              <span class="cogni-chat-name-pill" id="cogniHeaderChatName" style="display:none;"></span>
             </div>
             <div class="cogni-ai-actions">
+              <button class="cogni-ai-newchat" id="cogniAiNewChatBtn" title="Refresh chat &amp; live context">${COGNI_ICONS.refresh}</button>
+              <button class="cogni-ai-menu" id="cogniAiMenuBtn" title="Chat Details &amp; Options">${COGNI_ICONS.dots}</button>
               <button class="cogni-ai-minimize" id="cogniAiMinimizeBtn" title="Minimize AI Card">─</button>
-              <button class="cogni-ai-close" id="cogniAiCloseBtn" title="Close AI Card">✕</button>
+              <button class="cogni-ai-close" id="cogniAiCloseBtn" title="Close Side Panel">${COGNI_ICONS.close}</button>
             </div>
           </div>
 
-          <!-- Antigravity Slash Command Popup -->
-          <div class="cogni-slash-popup" id="cogniSlashPopup">
-            <div class="cogni-slash-item" data-cmd="/goal">
-              <span class="cogni-slash-cmd">/goal</span>
-              <span class="cogni-slash-desc">Run extra-thorough goal execution until target is complete</span>
+          <!-- Top 3-Dots Chat Details & Options Popover -->
+          <div class="cogni-ai-menu-popover" id="cogniAiMenuPopover">
+            <div class="cogni-menu-details-header">
+              <div class="cogni-menu-chat-title" id="cogniMenuChatTitle">${escapeHTML(pageMeta.shortName)}</div>
+              <div class="cogni-menu-chat-meta" id="cogniMenuChatMeta">0 messages · Ready</div>
             </div>
-            <div class="cogni-slash-item" data-cmd="/plan">
-              <span class="cogni-slash-cmd">/plan</span>
-              <span class="cogni-slash-desc">Request step-by-step architectural plan before execution</span>
+            <div class="cogni-menu-rename-row" id="cogniMenuRenameRow">
+              <input type="text" class="cogni-menu-rename-input" id="cogniMenuRenameInput" placeholder="Enter chat name..." maxlength="60" />
+              <div class="cogni-menu-rename-actions">
+                <button type="button" class="cogni-rename-cancel" id="cogniRenameCancelBtn">Cancel</button>
+                <button type="button" class="cogni-rename-save" id="cogniRenameSaveBtn">Save</button>
+              </div>
             </div>
-            <div class="cogni-slash-item" data-cmd="/grill-me">
-              <span class="cogni-slash-cmd">/grill-me</span>
-              <span class="cogni-slash-desc">Interactive interview to resolve design decisions</span>
-            </div>
-            <div class="cogni-slash-item" data-cmd="/schedule">
-              <span class="cogni-slash-cmd">/schedule</span>
-              <span class="cogni-slash-desc">Set cron schedule or delayed timer notification</span>
-            </div>
-            <div class="cogni-slash-item" data-cmd="/learn">
-              <span class="cogni-slash-cmd">/learn</span>
-              <span class="cogni-slash-desc">Persist behavioral rule or workflow pattern</span>
-            </div>
-            <div class="cogni-slash-item" data-cmd="/help">
-              <span class="cogni-slash-cmd">/help</span>
-              <span class="cogni-slash-desc">List all Antigravity features and commands</span>
-            </div>
+            <button type="button" class="cogni-menu-item" data-chat-action="new">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.sparkle}<span>Start fresh thread</span></span>
+              <span class="cogni-menu-item-hint">New</span>
+            </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="rename">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.edit}<span>Edit chat name</span></span>
+              <span class="cogni-menu-item-hint">Rename</span>
+            </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="history">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.history}<span>Chat history</span></span>
+              <span class="cogni-menu-item-hint" id="cogniMenuHistoryCount">0 saved</span>
+            </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="share">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.share}<span>Share chat</span></span>
+              <span class="cogni-menu-item-hint">Copy</span>
+            </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="download">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.download}<span>Export transcript</span></span>
+              <span class="cogni-menu-item-hint">.txt</span>
+            </button>
+            <div class="cogni-menu-divider"></div>
+            <button type="button" class="cogni-menu-item" data-chat-action="refresh-tab">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.refresh}<span>Refresh active tab</span></span>
+              <span class="cogni-menu-item-hint">DOM</span>
+            </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="switch-tab">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.tabs}<span>Switch browser tab</span></span>
+              <span class="cogni-menu-item-hint">All 10</span>
+            </button>
+            <button type="button" class="cogni-menu-item danger" data-chat-action="clear">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.trash}<span>Clear chat</span></span>
+              <span class="cogni-menu-item-hint">Reset</span>
+            </button>
           </div>
 
-          <!-- Antigravity @ Mention Context Popup -->
-          <div class="cogni-mention-popup" id="cogniMentionPopup">
-            <div class="cogni-mention-item" data-mention="@files">
-              <span class="cogni-slash-cmd">@files</span>
-              <span class="cogni-slash-desc">Attach active viewport document tree</span>
+          <!-- Saved Chat History Drawer -->
+          <div class="cogni-history-drawer" id="cogniHistoryDrawer">
+            <div class="cogni-history-head">
+              <span class="cogni-history-head-title" style="display:inline-flex;align-items:center;gap:7px;">${COGNI_ICONS.history}<span>Saved Chat History</span></span>
+              <div class="cogni-history-actions-top">
+                <button type="button" class="cogni-history-btn-sm" id="cogniHistoryClearAllBtn">Clear All</button>
+                <button type="button" class="cogni-history-btn-sm" id="cogniHistoryCloseBtn">Back</button>
+              </div>
             </div>
-            <div class="cogni-mention-item" data-mention="@terminal">
-              <span class="cogni-slash-cmd">@terminal</span>
-              <span class="cogni-slash-desc">Attach DevTools live console log terminal</span>
-            </div>
-            <div class="cogni-mention-item" data-mention="@rules">
-              <span class="cogni-slash-cmd">@rules</span>
-              <span class="cogni-slash-desc">Attach agent control policy rules</span>
-            </div>
-            <div class="cogni-mention-item" data-mention="@mcp">
-              <span class="cogni-slash-cmd">@mcp</span>
-              <span class="cogni-slash-desc">Attach Model Context Protocol tool schema</span>
-            </div>
+            <div class="cogni-history-list" id="cogniHistoryList"></div>
           </div>
 
-          <div class="cogni-ai-chat-body" id="cogniAiChatBody">
-            <div class="cogni-msg bot">
-              <div class="cogni-msg-bubble">
-                ${initialIntroText}
+          <!-- Inline Toast Feedback -->
+          <div class="cogni-toast" id="cogniToast"></div>
+
+          <!-- Centered Welcome Hero (Gemini-in-Chrome Side Panel Style) -->
+          <div class="cogni-welcome-hero" id="cogniWelcomeHero">
+            <div class="cogni-welcome-star" aria-hidden="true">
+              <img src="../images/cognisphere-icon-trimmed.svg" alt="CogniSphere AI" onerror="if(!this.dataset.retry){this.dataset.retry=1;this.src='images/cognisphere-icon-trimmed.svg';}else{this.src='../images/cognicoder-ai-logo.png';}">
+            </div>
+            <div class="cogni-welcome-title">Ask away, Abhiram!</div>
+            <div class="cogni-welcome-sub">Full portfolio intelligence &amp; live DOM control</div>
+            <div class="cogni-ai-prompts chrome-stack" id="cogniAiPrompts"></div>
+          </div>
+
+          <!-- Active Chat Stream (Hidden while on welcome hero, opens on first query) -->
+          <div class="cogni-ai-chat-body idle-hidden" id="cogniAiChatBody"></div>
+
+          <!-- Bottom Context & Sharing Dock -->
+          <div class="cogni-side-dock">
+            <!-- Quick Page Switcher Popover -->
+            <div class="cogni-pages-popover" id="cogniPagesPopover">
+              <div class="cogni-page-opt" data-page="index.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.home}<span>Portfolio Main</span></span><span class="tag">index.html</span></div>
+              <div class="cogni-page-opt" data-page="academics.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.academics}<span>Academic Vault</span></span><span class="tag">academics.html</span></div>
+              <div class="cogni-page-opt" data-page="certificates.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.certificates}<span>Verified Credentials</span></span><span class="tag">certificates.html</span></div>
+              <div class="cogni-page-opt" data-page="help.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.help}<span>HELP Platform</span></span><span class="tag">help.html</span></div>
+              <div class="cogni-page-opt" data-page="geargo.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.geargo}<span>GearGo Rental</span></span><span class="tag">geargo.html</span></div>
+              <div class="cogni-page-opt" data-page="gramaseva.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.gramaseva}<span>Gramaseva Connect</span></span><span class="tag">gramaseva.html</span></div>
+              <div class="cogni-page-opt" data-page="byteloop.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.byteloop}<span>BytesLoop Credits</span></span><span class="tag">byteloop.html</span></div>
+              <div class="cogni-page-opt" data-page="ai-future.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.cognicoder}<span>CogniCoder Lab</span></span><span class="tag">ai-future.html</span></div>
+              <div class="cogni-page-opt" data-page="admins.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.admins}<span>Admin Wiring Board</span></span><span class="tag">admins.html</span></div>
+              <div class="cogni-page-opt" data-page="resume.html"><span style="display:inline-flex;align-items:center;gap:8px;">${COGNI_ICONS.resume}<span>Developer Resume</span></span><span class="tag">resume.html</span></div>
+            </div>
+
+            <!-- + Button All Browser Tabs & Media Attachments Popover -->
+            <div class="cogni-browser-all-popup" id="cogniBrowserAllPopup">
+              <div class="cogni-browser-all-head">
+                <span style="display:inline-flex;align-items:center;gap:7px;">${COGNI_ICONS.globe}<span>Browser Tabs &amp; Attachments</span></span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button type="button" class="cogni-history-btn-sm" id="cogniRefreshAllTabsBtn" title="Refresh all tabs cache" style="display:inline-flex;align-items:center;gap:4px;">${COGNI_ICONS.refresh}<span>Refresh</span></button>
+                  <button type="button" class="cogni-history-btn-sm" id="cogniBrowserAllCloseBtn" title="Close" style="display:inline-flex;align-items:center;">${COGNI_ICONS.close}</button>
+                </div>
+              </div>
+              <div class="cogni-browser-url-row">
+                <input type="text" class="cogni-browser-url-input" id="cogniBrowserUrlInput" placeholder="Open any page or URL (e.g. help.html or https://...)" />
+                <button type="button" class="cogni-browser-url-go" id="cogniBrowserUrlGoBtn">Open</button>
+              </div>
+              <div class="cogni-media-attach-strip">
+                <button type="button" class="cogni-media-attach-btn" data-attach-kind="file">${COGNI_ICONS.file}<span>Files</span></button>
+                <button type="button" class="cogni-media-attach-btn" data-attach-kind="image">${COGNI_ICONS.image}<span>Images</span></button>
+                <button type="button" class="cogni-media-attach-btn" data-attach-kind="audio">${COGNI_ICONS.audio}<span>Audio</span></button>
+                <button type="button" class="cogni-media-attach-btn" data-attach-kind="video">${COGNI_ICONS.video}<span>Video</span></button>
+              </div>
+              <div class="cogni-browser-all-list" id="cogniBrowserAllList"></div>
+            </div>
+            <input type="file" id="cogniHiddenFileInput" multiple style="display:none;" />
+
+            <!-- Slash & @ Mentions Popups -->
+            <div class="cogni-slash-popup" id="cogniSlashPopup">
+              <div class="cogni-slash-item" data-cmd="Scroll to Projects"><span class="cogni-slash-cmd">Scroll</span><span class="cogni-slash-desc">Scroll smoothly to Projects, Skills, or About</span></div>
+              <div class="cogni-slash-item" data-cmd="Open Academics"><span class="cogni-slash-cmd">Open</span><span class="cogni-slash-desc">Open any portfolio tab in left card</span></div>
+              <div class="cogni-slash-item" data-cmd="Scroll down"><span class="cogni-slash-cmd">Down</span><span class="cogni-slash-desc">Scroll the active left tab downward</span></div>
+              <div class="cogni-slash-item" data-cmd="Close modal"><span class="cogni-slash-cmd">Close</span><span class="cogni-slash-desc">Close any open preview or modal</span></div>
+            </div>
+
+            <div class="cogni-mention-popup" id="cogniMentionPopup">
+              <div class="cogni-mention-item" data-mention="@index" data-page="index.html"><span class="cogni-slash-cmd">@index</span><span class="cogni-slash-desc">Abhiram Reddy Portfolio</span></div>
+              <div class="cogni-mention-item" data-mention="@academics" data-page="academics.html"><span class="cogni-slash-cmd">@academics</span><span class="cogni-slash-desc">CGPA 8.73, Semesters &amp; Notes</span></div>
+              <div class="cogni-mention-item" data-mention="@certificates" data-page="certificates.html"><span class="cogni-slash-cmd">@certificates</span><span class="cogni-slash-desc">Certificates &amp; Grade Memos</span></div>
+              <div class="cogni-mention-item" data-mention="@help" data-page="help.html"><span class="cogni-slash-cmd">@help</span><span class="cogni-slash-desc">HELP Emergency Platform</span></div>
+              <div class="cogni-mention-item" data-mention="@geargo" data-page="geargo.html"><span class="cogni-slash-cmd">@geargo</span><span class="cogni-slash-desc">GearGo Student Rental</span></div>
+              <div class="cogni-mention-item" data-mention="@gramaseva" data-page="gramaseva.html"><span class="cogni-slash-cmd">@gramaseva</span><span class="cogni-slash-desc">Gramaseva Worker Connect</span></div>
+              <div class="cogni-mention-item" data-mention="@byteloop" data-page="byteloop.html"><span class="cogni-slash-cmd">@byteloop</span><span class="cogni-slash-desc">BytesLoop Data Credits</span></div>
+              <div class="cogni-mention-item" data-mention="@cognicoder" data-page="ai-future.html"><span class="cogni-slash-cmd">@cognicoder</span><span class="cogni-slash-desc">CogniCoder Live Code Lab</span></div>
+              <div class="cogni-mention-item" data-mention="@admins" data-page="admins.html"><span class="cogni-slash-cmd">@admins</span><span class="cogni-slash-desc">Admin Wiring Board &amp; Teams</span></div>
+              <div class="cogni-mention-item" data-mention="@resume" data-page="resume.html"><span class="cogni-slash-cmd">@resume</span><span class="cogni-slash-desc">Interactive Developer Resume</span></div>
+            </div>
+
+            <!-- Active Tab / Move here Pill -->
+            <div class="cogni-context-tab-pill">
+              <div class="cogni-context-tab-left">
+                ${COGNI_ICONS.tabs}
+                <span class="cogni-context-tab-name" id="cogniContextTabName">${escapeHTML(pageMeta.shortName)}</span>
+              </div>
+              <button type="button" class="cogni-context-pill-btn" id="cogniContextActionBtn" data-mode="pages">Move here</button>
+            </div>
+
+            <!-- Sharing + Composer Pill -->
+            <div class="cogni-composer-shell">
+              <div class="cogni-sharing-bar" id="cogniSharingBar">
+                <div class="cogni-sharing-left">
+                  <span class="cogni-sharing-dot">${COGNI_ICONS.globe}</span>
+                  <span class="cogni-sharing-label" id="cogniSharingLabel">Sharing '${escapeHTML(pageMeta.title)}'</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:2px;">
+                  <button type="button" class="cogni-tag-dots-btn" id="cogniContextDotsBtn" title="Side tab tag options (Refresh / Remove)">${COGNI_ICONS.dots}</button>
+                  <button type="button" class="cogni-sharing-toggle" id="cogniSharingToggleBtn" title="Pause/Resume live DOM context">${COGNI_ICONS.close}</button>
+                </div>
+              </div>
+              <div class="cogni-attached-tabs" id="cogniAttachedTabs"></div>
+              <div class="ask-cognisphere-input-row chrome-composer">
+                <button type="button" class="cogni-composer-plus" id="cogniComposerPlusBtn" title="All Browser Tabs &amp; Tag Controls">${COGNI_ICONS.plus}</button>
+                <input type="text" class="ask-cognisphere-input" id="askCognispherePillInput" placeholder="Type @ to add tabs" autocomplete="off" />
+                <button type="button" class="cogni-mode-pill" id="cogniControlModeBtn" title="Cycle Auto / DOM / Answer mode">Auto ▾</button>
+                <button type="button" class="ask-cognisphere-search-btn" id="askCognispherePillSubmit" title="Send">${COGNI_ICONS.send}</button>
               </div>
             </div>
           </div>
 
-          <div class="cogni-ai-prompts" id="cogniAiPrompts">
-            <button class="cogni-prompt-chip" data-prompt="Who is Abhiram?">🚀 Who is Abhiram?</button>
-            <button class="cogni-prompt-chip" data-prompt="Open Certificates">📜 Open Certificates</button>
-            <button class="cogni-prompt-chip" data-prompt="Open GearGo">📦 Open GearGo</button>
-            <button class="cogni-prompt-chip" data-prompt="Open Admin Portal">🛡️ Open Admin Portal</button>
-          </div>
-
-          <div class="ask-cognisphere-input-row">
-            <input type="text" class="ask-cognisphere-input" id="askCognispherePillInput" placeholder="Tell Ask Cos AI or command page DOM..." autocomplete="off" />
-            <button class="ask-cognisphere-search-btn" id="askCognispherePillSubmit">➔</button>
-          </div>
+          <!-- Shared 3-Dots Tag Actions Popover (Refresh / Open / Remove) -->
+          <div class="cogni-tag-dots-menu" id="cogniTagDotsMenu"></div>
         </div>
       </div>
 
-      <!-- Antigravity-Style Floating Bottom DOM Controller Card -->
+      <!-- Floating Bottom DOM Controller Card -->
       <div class="cogni-bottom-agent-card" id="cogniBottomAgentCard">
         <div class="cogni-bottom-status-badge">
           <span class="cogni-red-pulse-dot"></span>
@@ -1492,6 +1467,7 @@
     `;
 
     document.body.insertAdjacentHTML('beforeend', pillHTML);
+    updateSharingContext();
     bindPillEvents();
     initAutoFloatingAndDragging();
     initSplitViewResizer();
@@ -1724,8 +1700,10 @@
     document.body.classList.add('ai-card-open');
     if (window.innerWidth > 768) {
       document.body.classList.add('cogni-split-mode');
+      document.documentElement.classList.add('cogni-split-html');
     }
     if (wrap) wrap.classList.add('card-is-open');
+    updateSharingContext();
 
     saveGlobalChatState();
     setTimeout(() => {
@@ -1748,6 +1726,7 @@
     }
     document.body.classList.remove('ai-card-open');
     document.body.classList.remove('cogni-split-mode');
+    document.documentElement.classList.remove('cogni-split-html');
     if (frame) {
       frame.remove();
     }
@@ -1765,19 +1744,19 @@
 
     let isDragging = false;
     let startX = 0;
-    let startWidth = 440;
+    let startWidth = 410;
 
     function getSavedDrawerWidth() {
       try {
         const saved = localStorage.getItem('cogniDrawerWidth');
-        return saved ? parseInt(saved, 10) : 440;
+        return saved ? parseInt(saved, 10) : 410;
       } catch (e) {
-        return 440;
+        return 410;
       }
     }
 
     function applyDrawerWidth(w) {
-      const clampedW = Math.max(280, Math.min(w, window.innerWidth - 280));
+      const clampedW = Math.max(300, Math.min(w, window.innerWidth - 320));
       document.documentElement.style.setProperty('--cogni-drawer-width', `${clampedW}px`);
       try { localStorage.setItem('cogniDrawerWidth', clampedW); } catch (e) { }
     }
@@ -1789,7 +1768,7 @@
       isDragging = true;
       startX = e.touches ? e.touches[0].clientX : e.clientX;
 
-      const currentW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cogni-drawer-width')) || 440;
+      const currentW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cogni-drawer-width')) || 410;
       startWidth = currentW;
 
       divider.classList.add('dragging');
@@ -1835,33 +1814,14 @@
   let interventionTimeout = null;
   let activeSendUserMessageImpl = null;
 
-  function sendUserMessage(userText, isContinuation = false) {
+  function sendUserMessage(userText, isContinuation = false, turnAttachments = null) {
     if (typeof activeSendUserMessageImpl === 'function') {
-      activeSendUserMessageImpl(userText, isContinuation);
+      activeSendUserMessageImpl(userText, isContinuation, turnAttachments);
     }
   }
 
   function showInterventionAlert() {
-    if (!isAiProcessing) return;
-    let alertEl = document.getElementById('cogniAgentInterventionAlert');
-    if (!alertEl) {
-      alertEl = document.createElement('div');
-      alertEl.id = 'cogniAgentInterventionAlert';
-      alertEl.className = 'cogni-agent-intervention-alert';
-      document.body.appendChild(alertEl);
-    }
-
-    alertEl.innerHTML = `
-      <span class="cogni-alert-dot"></span>
-      <span>Agent is running...</span>
-    `;
-
-    alertEl.classList.add('active');
-
-    clearTimeout(interventionTimeout);
-    interventionTimeout = setTimeout(() => {
-      if (alertEl) alertEl.classList.remove('active');
-    }, 1800);
+    // Non-blocking: allow seamless user interaction on left card without popup interruptions
   }
 
   function hideInterventionAlert() {
@@ -1869,24 +1829,6 @@
     if (alertEl) alertEl.classList.remove('active');
     clearTimeout(interventionTimeout);
   }
-
-  window.addEventListener('wheel', (e) => {
-    if (isAiProcessing && e.target && !e.target.closest('#askCognispherePillDropdown')) {
-      showInterventionAlert();
-    }
-  }, { passive: true });
-
-  window.addEventListener('mousedown', (e) => {
-    if (isAiProcessing && e.target && !e.target.closest('#askCognispherePillDropdown, #cogniBottomAgentCard, #cogniAgentInterventionAlert')) {
-      showInterventionAlert();
-    }
-  }, { passive: true });
-
-  window.addEventListener('touchstart', (e) => {
-    if (isAiProcessing && e.target && !e.target.closest('#askCognispherePillDropdown, #cogniBottomAgentCard, #cogniAgentInterventionAlert')) {
-      showInterventionAlert();
-    }
-  }, { passive: true });
 
   function updateBottomAgentCard(title, stepText) {
     const card = document.getElementById('cogniBottomAgentCard');
@@ -1936,9 +1878,33 @@
     }
   }
 
-  function smoothMicroScrollTo(targetTop, duration = 400, onComplete) {
-    const win = window;
-    const startTop = win.scrollY || win.pageYOffset || 0;
+  function getScrollDriver(doc) {
+    const targetDoc = doc || getActiveDoc() || document;
+    const win = targetDoc.defaultView || getActiveWindow() || window;
+    const isBodySplitScroll = (
+      targetDoc === document &&
+      document.body.classList.contains('cogni-split-mode') &&
+      document.body.scrollHeight > document.body.clientHeight + 4
+    );
+    if (isBodySplitScroll) {
+      return {
+        getY: () => document.body.scrollTop || 0,
+        getH: () => document.body.clientHeight || window.innerHeight,
+        getMax: () => document.body.scrollHeight || 3000,
+        scrollToY: (y) => { document.body.scrollTop = y; }
+      };
+    }
+    return {
+      getY: () => win.scrollY || win.pageYOffset || targetDoc.documentElement.scrollTop || 0,
+      getH: () => win.innerHeight || targetDoc.documentElement.clientHeight || 800,
+      getMax: () => targetDoc.documentElement.scrollHeight || targetDoc.body.scrollHeight || 3000,
+      scrollToY: (y) => { try { win.scrollTo(0, y); } catch (e) { targetDoc.documentElement.scrollTop = y; } }
+    };
+  }
+
+  function smoothMicroScrollTo(targetTop, duration = 350, onComplete, docOverride) {
+    const driver = getScrollDriver(docOverride);
+    const startTop = driver.getY();
     const distance = targetTop - startTop;
     if (Math.abs(distance) < 5) {
       if (onComplete) onComplete();
@@ -1950,7 +1916,7 @@
       const elapsed = currentTime - startTime;
       const progress = Math.min(elapsed / duration, 1);
       const ease = progress * (2 - progress);
-      win.scrollTo(0, startTop + distance * ease);
+      driver.scrollToY(startTop + distance * ease);
       if (progress < 1) {
         requestAnimationFrame(step);
       } else {
@@ -1966,19 +1932,19 @@
       return;
     }
     try {
-      const doc = targetEl.ownerDocument || document;
-      const win = doc.defaultView || window;
+      const doc = targetEl.ownerDocument || getActiveDoc() || document;
+      const driver = getScrollDriver(doc);
       const rect = targetEl.getBoundingClientRect();
-      const winH = win.innerHeight || 800;
+      const winH = driver.getH();
 
-      // If target element is already visible in the active viewport, DO NOT SCROLL (prevents page shaking!)
-      if (rect.top >= 30 && rect.bottom <= winH - 30) {
+      // If target element is already visible in the active viewport, skip scrolling
+      if (rect.top >= 40 && rect.bottom <= winH - 30) {
         if (onComplete) onComplete();
         return;
       }
 
-      const targetTop = (win.scrollY || win.pageYOffset || 0) + rect.top - (winH / 2) + (rect.height / 2);
-      smoothMicroScrollTo(Math.max(0, targetTop), 100, onComplete);
+      const targetTop = driver.getY() + rect.top - (winH / 2) + (rect.height / 2);
+      smoothMicroScrollTo(Math.max(0, targetTop), 260, onComplete, doc);
     } catch (err) {
       if (onComplete) onComplete();
     }
@@ -2069,13 +2035,44 @@
   }
 
   function executeDomClick(targetEl, userText, actionType) {
-    if (!targetEl || targetEl === document.body || targetEl === document.documentElement || (targetEl.tagName && (targetEl.tagName === 'BODY' || targetEl.tagName === 'HTML'))) return;
-
     const activeDoc = getActiveDoc();
-    const win = activeDoc.defaultView || window;
+    const win = activeDoc.defaultView || getActiveWindow() || window;
+    const lowerQ = String(userText || '').toLowerCase();
+
+    if (actionType === 'reset') {
+      loadPageInLeftSlide(window.location.href);
+      return;
+    }
+
+    if (actionType === 'close') {
+      const openModal = activeDoc.querySelector('.doc-modal.open, .doc-modal.active, .modal.open, .modal.active, .cert-lightbox-modal.active');
+      if (openModal) {
+        const closeBtn = openModal.querySelector('.modal-btn-close, .close, [id*="Close"], button');
+        if (closeBtn) closeBtn.click();
+        openModal.classList.remove('open', 'active', 'show');
+      }
+      return;
+    }
+
+    if (actionType === 'scroll' && (!targetEl || targetEl === activeDoc.body || targetEl === document.body || /\b(down|up|top|bottom)\b/i.test(lowerQ))) {
+      const driver = getScrollDriver(activeDoc);
+      const curY = driver.getY();
+      const stepH = Math.round((driver.getH() || 700) * 0.75);
+      let dest = curY + stepH;
+      if (/\b(top)\b/i.test(lowerQ)) dest = 0;
+      else if (/\b(bottom)\b/i.test(lowerQ)) dest = driver.getMax();
+      else if (/\b(up)\b/i.test(lowerQ)) dest = Math.max(0, curY - stepH);
+      smoothMicroScrollTo(dest, 350, null, activeDoc);
+      return;
+    }
+
+    if (!targetEl || targetEl === document.body || targetEl === document.documentElement || (targetEl.tagName && (targetEl.tagName === 'BODY' || targetEl.tagName === 'HTML'))) return;
 
     scrollToElement(targetEl, () => {
       animateAgentCursorTo(targetEl, () => {
+        if (actionType === 'scroll') {
+          return;
+        }
         if (actionType === 'type') {
           try {
             targetEl.focus();
@@ -2258,26 +2255,996 @@
     }
 
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (mentionPopup && mentionPopup.classList.contains('active')) {
+        const items = Array.from(mentionPopup.querySelectorAll('.cogni-mention-item')).filter(el => el.style.display !== 'none');
+        if (items.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault();
+          items.forEach(el => el.classList.remove('kbd-active'));
+          mentionActiveIndex = e.key === 'ArrowDown'
+            ? (mentionActiveIndex + 1) % items.length
+            : (mentionActiveIndex - 1 + items.length) % items.length;
+          items[mentionActiveIndex].classList.add('kbd-active');
+          items[mentionActiveIndex].scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if (e.key === 'Enter' && items.length) {
+          e.preventDefault();
+          const activeItem = mentionPopup.querySelector('.cogni-mention-item.kbd-active') || items[0];
+          selectMentionItem(activeItem);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          mentionPopup.classList.remove('active');
+          return;
+        }
+      }
+
+      if (e.key === 'ArrowUp' && !input.value.trim() && conversationHistory.length) {
+        e.preventDefault();
+        input.value = conversationHistory[conversationHistory.length - 1].user || '';
+        return;
+      }
+
+      if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         handleUserSubmit();
       }
     });
 
+    const BROWSER_TABS_META = [
+      { icon: COGNI_ICONS.home, mention: '@index', label: 'Portfolio Main', page: 'index.html' },
+      { icon: COGNI_ICONS.academics, mention: '@academics', label: 'Academic Vault', page: 'academics.html' },
+      { icon: COGNI_ICONS.certificates, mention: '@certificates', label: 'Verified Credentials', page: 'certificates.html' },
+      { icon: COGNI_ICONS.help, mention: '@help', label: 'HELP Platform', page: 'help.html' },
+      { icon: COGNI_ICONS.geargo, mention: '@geargo', label: 'GearGo Rental', page: 'geargo.html' },
+      { icon: COGNI_ICONS.gramaseva, mention: '@gramaseva', label: 'Gramaseva Connect', page: 'gramaseva.html' },
+      { icon: COGNI_ICONS.byteloop, mention: '@byteloop', label: 'BytesLoop Credits', page: 'byteloop.html' },
+      { icon: COGNI_ICONS.cognicoder, mention: '@cognicoder', label: 'CogniCoder Lab', page: 'ai-future.html' },
+      { icon: COGNI_ICONS.admins, mention: '@admins', label: 'Admin Wiring Board', page: 'admins.html' },
+      { icon: COGNI_ICONS.resume, mention: '@resume', label: 'Developer Resume', page: 'resume.html' }
+    ];
+
     const slashPopup = document.getElementById('cogniSlashPopup');
     const mentionPopup = document.getElementById('cogniMentionPopup');
+    const attachedTabsContainer = document.getElementById('cogniAttachedTabs');
+    const browserAllPopup = document.getElementById('cogniBrowserAllPopup');
+    const browserAllList = document.getElementById('cogniBrowserAllList');
+    const browserAllCloseBtn = document.getElementById('cogniBrowserAllCloseBtn');
+    const refreshAllTabsBtn = document.getElementById('cogniRefreshAllTabsBtn');
+    const tagDotsMenu = document.getElementById('cogniTagDotsMenu');
+    const toastEl = document.getElementById('cogniToast');
+    window.cogniAttachedTabs = Array.isArray(window.cogniAttachedTabs) ? window.cogniAttachedTabs : [];
+
+    let toastTimer = null;
+    function showCogniToast(msg) {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 2200);
+    }
+
+    function stripHtmlToPlain(html, stripReferences = false) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = String(html || '');
+      if (stripReferences) {
+        tmp.querySelectorAll('.cogni-exec-fold, .cogni-file-read-fold, .cogni-terminal-accordion, .cogni-thought-accordion, .cogni-ref-links, .cogni-doc-link, .cogni-bot-actions-bar').forEach(n => n.remove());
+      }
+      tmp.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+      tmp.querySelectorAll('p, li, div').forEach(el => {
+        if (el.firstChild) el.appendChild(document.createTextNode('\n'));
+      });
+      return (tmp.textContent || tmp.innerText || '')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n[ \t]+/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    function extractMainBotAnswerText(botMsgEl) {
+      if (!botMsgEl) return '';
+      const mainBody = botMsgEl.querySelector('.cogni-response-body');
+      const source = mainBody || botMsgEl.querySelector('.cogni-stream-body');
+      if (!source) return '';
+      return stripHtmlToPlain(source.innerHTML, true);
+    }
+
+    function copyTextCleanly(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      return fallbackCopy(text);
+    }
+
+    function fallbackCopy(text) {
+      return new Promise((resolve) => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { }
+        resolve();
+      });
+    }
+
+    async function refreshSideTab(targetPage, displayLabel) {
+      const cleanPage = getCleanFilename(targetPage) || getActivePageMeta().filename;
+      if (typeof CogniSiteKnowledge !== 'undefined' && CogniSiteKnowledge.cache) {
+        delete CogniSiteKnowledge.cache[cleanPage];
+        try {
+          if (/^https?:$/i.test(window.location.protocol)) {
+            const res = await fetch(cleanPage, { credentials: 'same-origin', cache: 'no-store' });
+            if (res.ok) {
+              const htmlText = await res.text();
+              const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+              doc.querySelectorAll('script, style, noscript').forEach(n => n.remove());
+              const lines = (doc.body ? (doc.body.innerText || doc.body.textContent || '') : '')
+                .split(/[\n\r]+/)
+                .map(l => l.trim())
+                .filter(l => l.length >= 6 && l.length <= 260);
+              CogniSiteKnowledge.cache[cleanPage] = {
+                title: (doc.title || cleanPage).trim(),
+                lines: Array.from(new Set(lines)).slice(0, 120)
+              };
+            }
+          }
+        } catch (e) { }
+      }
+
+      const frame = document.getElementById('cogniPageSlideFrame');
+      if (frame && frame.dataset.active === 'true') {
+        try {
+          const frameFile = getCleanFilename(frame.contentWindow ? frame.contentWindow.location.href : frame.src);
+          if (frameFile === cleanPage) {
+            if (frame.contentWindow && frame.contentWindow.location) {
+              frame.contentWindow.location.reload();
+            } else {
+              frame.src = cleanPage + '?r=' + Date.now();
+            }
+          }
+        } catch (e) { }
+      }
+
+      updateSharingContext();
+      if (attachedTabsContainer) {
+        attachedTabsContainer.querySelectorAll(`.cogni-attached-chip[data-page="${cleanPage}"]`).forEach(chip => {
+          chip.classList.add('refreshed');
+          setTimeout(() => chip.classList.remove('refreshed'), 1100);
+        });
+      }
+      renderBrowserAllTabs();
+      showCogniToast(`↻ Refreshed ${displayLabel || cleanPage}`);
+    }
+
+    let currentTagDotsContext = null;
+    function closeTagDotsMenu() {
+      if (tagDotsMenu) tagDotsMenu.classList.remove('active');
+      currentTagDotsContext = null;
+    }
+
+    function openTagDotsMenu(anchorEl, ctx) {
+      if (!tagDotsMenu || !anchorEl) return;
+      if (tagDotsMenu.classList.contains('active') && currentTagDotsContext && currentTagDotsContext.anchor === anchorEl) {
+        closeTagDotsMenu();
+        return;
+      }
+      currentTagDotsContext = { ...ctx, anchor: anchorEl };
+      const isAttached = isTabAttached(ctx.page);
+      const isContextMode = ctx.mode === 'context';
+      const removeLabel = isContextMode
+        ? (document.body.dataset.cogniSharingPaused === 'true' ? 'Resume context' : 'Remove context')
+        : (isAttached ? 'Remove tag' : 'Add tag');
+
+      tagDotsMenu.innerHTML =
+        `<button type="button" class="cogni-tag-dots-opt" data-tag-op="refresh">${COGNI_ICONS.refresh}<span>Refresh tab</span></button>` +
+        `<button type="button" class="cogni-tag-dots-opt" data-tag-op="open">${COGNI_ICONS.external}<span>Open in left view</span></button>` +
+        `<button type="button" class="cogni-tag-dots-opt ${isAttached || isContextMode ? 'remove' : ''}" data-tag-op="toggle">${isAttached || isContextMode ? COGNI_ICONS.trash : COGNI_ICONS.plus}<span>${escapeHTML(removeLabel)}</span></button>`;
+
+      tagDotsMenu.classList.add('active');
+      const rect = anchorEl.getBoundingClientRect();
+      const menuW = 166;
+      const menuH = tagDotsMenu.offsetHeight || 108;
+      const left = Math.min(window.innerWidth - menuW - 10, Math.max(10, rect.right - menuW));
+      const top = rect.top > menuH + 16 ? (rect.top - menuH - 6) : Math.min(window.innerHeight - menuH - 10, rect.bottom + 6);
+      tagDotsMenu.style.left = `${left}px`;
+      tagDotsMenu.style.top = `${top}px`;
+    }
+
+    if (tagDotsMenu) {
+      tagDotsMenu.addEventListener('click', (e) => {
+        const opt = e.target.closest('.cogni-tag-dots-opt');
+        if (!opt || !currentTagDotsContext) return;
+        e.stopPropagation();
+        const op = opt.getAttribute('data-tag-op');
+        const ctx = currentTagDotsContext;
+        closeTagDotsMenu();
+
+        if (op === 'refresh') {
+          refreshSideTab(ctx.page, ctx.label);
+        } else if (op === 'open') {
+          if (browserAllPopup) browserAllPopup.classList.remove('active');
+          loadPageInLeftSlide(ctx.page);
+          showCogniToast(`Opened ${ctx.label}`);
+        } else if (op === 'toggle') {
+          if (ctx.mode === 'context') {
+            const sb = document.getElementById('cogniSharingToggleBtn');
+            if (sb) sb.click();
+          } else {
+            if (isTabAttached(ctx.page)) {
+              removeTabTag(ctx.page);
+              showCogniToast(`Removed ${ctx.mention || ctx.label}`);
+            } else {
+              attachTabTag({ mention: ctx.mention, page: ctx.page, label: (ctx.mention || ctx.label).replace(/^@/, '') });
+              showCogniToast(`Added ${ctx.mention || ctx.label}`);
+            }
+          }
+        }
+      });
+    }
+
+    function renderBrowserAllTabs() {
+      if (!browserAllList) return;
+      const activeMeta = getActivePageMeta();
+      browserAllList.innerHTML = BROWSER_TABS_META.map(tab => {
+        const isActive = normalizeTabKey(activeMeta.filename) === normalizeTabKey(tab.page);
+        const isTagged = isTabAttached(tab.page);
+        const isExternal = /^https?:/i.test(tab.page);
+        return (
+          `<div class="cogni-browser-tab-row ${isActive ? 'is-active' : ''}" data-page="${escapeHTML(tab.page)}" data-mention="${escapeHTML(tab.mention)}" data-label="${escapeHTML(tab.label)}">` +
+          `<div class="cogni-browser-tab-main">` +
+          `<span>${tab.icon}</span>` +
+          `<div class="cogni-browser-tab-text">` +
+          `<span class="cogni-browser-tab-name">${escapeHTML(tab.label)}</span>` +
+          (isExternal ? `<span class="cogni-browser-tab-sub">${escapeHTML(tab.page)}</span>` : '') +
+          `</div>` +
+          `</div>` +
+          `<div class="cogni-browser-tab-badges">` +
+          (isActive ? `<span class="cogni-tab-live-badge">Active</span>` : '') +
+          (isTagged ? `<span class="cogni-tab-tagged-badge">Added</span>` : '') +
+          `<button type="button" class="cogni-tag-dots-btn cogni-browser-row-dots" title="Refresh / Open / Remove">${COGNI_ICONS.dots}</button>` +
+          `</div>` +
+          `</div>`
+        );
+      }).join('');
+    }
+    window.renderCogniBrowserTabs = renderBrowserAllTabs;
+    renderBrowserAllTabs();
+
+    if (browserAllList) {
+      browserAllList.addEventListener('click', (e) => {
+        const dotsBtn = e.target.closest('.cogni-browser-row-dots');
+        const row = e.target.closest('.cogni-browser-tab-row');
+        if (!row) return;
+        const page = row.getAttribute('data-page');
+        const mention = row.getAttribute('data-mention');
+        const label = row.getAttribute('data-label');
+        if (dotsBtn) {
+          e.stopPropagation();
+          openTagDotsMenu(dotsBtn, { mode: 'browser-row', page, mention, label });
+          return;
+        }
+        if (page && mention) {
+          if (!isTabAttached(page)) {
+            attachTabTag({ mention, page, label: mention.replace(/^@/, '') });
+            showCogniToast(`Added ${mention}`);
+          } else {
+            removeTabTag(page);
+            showCogniToast(`Removed ${mention}`);
+          }
+          if (browserAllPopup) browserAllPopup.classList.remove('active');
+          input.focus();
+        }
+      });
+    }
+
+    if (browserAllCloseBtn && browserAllPopup) {
+      browserAllCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        browserAllPopup.classList.remove('active');
+      });
+    }
+
+    const browserUrlInput = document.getElementById('cogniBrowserUrlInput');
+    const browserUrlGoBtn = document.getElementById('cogniBrowserUrlGoBtn');
+    function openBrowserUrlInput() {
+      if (!browserUrlInput) return;
+      let raw = browserUrlInput.value.trim();
+      if (!raw) return;
+      if (!/^https?:\/\//i.test(raw) && !/^[a-z0-9_-]+\.html([?#].*)?$/i.test(raw) && raw.includes('.')) {
+        raw = 'https://' + raw;
+      }
+      browserUrlInput.value = '';
+      if (browserAllPopup) browserAllPopup.classList.remove('active');
+      loadPageInLeftSlide(raw);
+      try {
+        const u = new URL(raw, window.location.href);
+        const pageKey = u.origin !== window.location.origin ? u.href : (getCleanFilename(u.href) || raw);
+        const label = u.origin !== window.location.origin ? u.hostname : pageKey;
+        const mention = '@' + label.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 14);
+        if (!BROWSER_TABS_META.some(t => t.page === pageKey)) {
+          BROWSER_TABS_META.push({ icon: COGNI_ICONS.globe, mention, label, page: pageKey });
+        }
+        renderBrowserAllTabs();
+        showCogniToast(`Opening ${label}`);
+      } catch (e) {
+        showCogniToast(`Opening ${raw}`);
+      }
+    }
+    if (browserUrlGoBtn) browserUrlGoBtn.addEventListener('click', (e) => { e.stopPropagation(); openBrowserUrlInput(); });
+    if (browserUrlInput) {
+      browserUrlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); openBrowserUrlInput(); }
+      });
+    }
+
+    if (refreshAllTabsBtn) {
+      refreshAllTabsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof CogniSiteKnowledge !== 'undefined') {
+          CogniSiteKnowledge.cache = {};
+          CogniSiteKnowledge.crawlStarted = false;
+          CogniSiteKnowledge.ensureCrawled();
+        }
+        refreshSideTab(getActivePageMeta().filename, 'all tabs');
+      });
+    }
+
+    function normalizeTabKey(page) {
+      return getCleanFilename(page || '') || String(page || '').toLowerCase();
+    }
+
+    function isTabAttached(page) {
+      const key = normalizeTabKey(page);
+      return window.cogniAttachedTabs.some(t => normalizeTabKey(t.page) === key);
+    }
+
+    function attachTabTag(tabObj) {
+      if (!tabObj || !tabObj.page) return false;
+      const key = normalizeTabKey(tabObj.page);
+      if (isTabAttached(key)) return false;
+      window.cogniAttachedTabs.push({
+        mention: tabObj.mention || ('@' + key.replace('.html', '')),
+        page: tabObj.page,
+        label: tabObj.label || (tabObj.mention ? tabObj.mention.replace(/^@/, '') : key)
+      });
+      renderAttachedTabs();
+      renderBrowserAllTabs();
+      return true;
+    }
+
+    function removeTabTag(pageOrMention) {
+      const needle = String(pageOrMention || '').toLowerCase();
+      const needlePage = normalizeTabKey(pageOrMention);
+      const before = window.cogniAttachedTabs.length;
+      window.cogniAttachedTabs = window.cogniAttachedTabs.filter(t =>
+        normalizeTabKey(t.page) !== needlePage && String(t.mention || '').toLowerCase() !== needle
+      );
+      renderAttachedTabs();
+      renderBrowserAllTabs();
+      return window.cogniAttachedTabs.length !== before;
+    }
+
+    window.cogniAttachedFiles = Array.isArray(window.cogniAttachedFiles) ? window.cogniAttachedFiles : [];
+    const hiddenFileInput = document.getElementById('cogniHiddenFileInput');
+    const sideDockEl = document.querySelector('.cogni-side-dock');
+
+    function detectFileKind(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      if (t.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(n)) return 'image';
+      if (t.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(n)) return 'audio';
+      if (t.startsWith('video/') || /\.(mp4|webm|mov|mkv|avi)$/i.test(n)) return 'video';
+      return 'file';
+    }
+
+    function formatBytesShort(bytes) {
+      if (!bytes) return '0 B';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1048576).toFixed(1)} MB`;
+    }
+
+    function triggerBrowserFilePicker(kind) {
+      if (!hiddenFileInput) return;
+      const acceptMap = {
+        image: 'image/*',
+        audio: 'audio/*',
+        video: 'video/*',
+        file: '.pdf,.txt,.md,.csv,.json,.doc,.docx,.html,.js,.css,.py,image/*,audio/*,video/*,*/*'
+      };
+      hiddenFileInput.accept = acceptMap[kind] || '*/*';
+      hiddenFileInput.value = '';
+      hiddenFileInput.click();
+    }
+
+    const _loadedExtScripts = {};
+    function loadExternalScriptOnce(src) {
+      if (_loadedExtScripts[src]) return _loadedExtScripts[src];
+      _loadedExtScripts[src] = new Promise((resolve) => {
+        try {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = () => resolve(true);
+          s.onerror = () => resolve(false);
+          document.head.appendChild(s);
+          setTimeout(() => resolve(false), 6500);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+      return _loadedExtScripts[src];
+    }
+
+    function filterReadableOcrText(rawTxt) {
+      const lines = String(rawTxt || '').split(/\r?\n/);
+      const cleanedLines = [];
+      for (const line of lines) {
+        const words = line.trim().split(/\s+/).filter(Boolean);
+        if (!words.length) continue;
+        const rawWeirdChars = (line.match(/[€©®¥=[\]{}|\\~^<>]/g) || []).length;
+        if (rawWeirdChars >= 3) continue; // Discard symbol-salad OCR lines
+
+        const keptWords = [];
+        for (const w of words) {
+          const core = w.replace(/^[^A-Za-z0-9@#/_.-]+|[^A-Za-z0-9@#/_.,:;!?%+-]+$/g, '');
+          if (!core) continue;
+          if (/[€©®¥=[\]{}|\\~^<>]/.test(core)) continue;
+          const alphaLen = (core.match(/[A-Za-z]/g) || []).length;
+          if (core.length === 1 && !/^[aAI0-9]$/.test(core)) continue;
+          if (alphaLen >= 2) {
+            const hasVowel = /[aeiouy]/i.test(core);
+            const isAllCapsAcronym = /^[A-Z0-9_-]{2,8}$/.test(core);
+            if (!hasVowel && !isAllCapsAcronym) continue;
+            // Reject bizarre mid-word casing/long consonant-cluster gibberish like "siempottusuzOnr-cesor"
+            const longestAlphaRun = Math.max(0, ...(core.match(/[A-Za-z]+/g) || ['']).map(s => s.length));
+            if (longestAlphaRun > 15 && !/[/_.]/.test(core)) continue;
+            if (/[a-z]{5,}[A-Z][a-z]{1,4}-/.test(core)) continue;
+            if (/[bcdfghjklmnpqrstvwxyz]{5,}/i.test(core)) continue;
+          } else if (!/^[0-9]+([.,:/-][0-9]+)*%?$/.test(core)) {
+            continue;
+          }
+          keptWords.push(core);
+        }
+        if (!keptWords.length) continue;
+        if (keptWords.length / words.length < 0.45) continue;
+        const joined = keptWords.join(' ');
+        const realWordsCount = keptWords.filter(k => /[A-Za-z]{2,}/.test(k)).length;
+        if (realWordsCount >= 1 && (keptWords.length <= 2 ? joined.length >= 4 : realWordsCount / keptWords.length >= 0.45)) {
+          cleanedLines.push(joined);
+        }
+      }
+      const deduped = Array.from(new Set(cleanedLines));
+      const full = deduped.join('\n').trim();
+      const totalWords = full.split(/\s+/).filter(w => /[A-Za-z]{3,}/.test(w)).length;
+      return totalWords >= 2 ? full.slice(0, 8000) : '';
+    }
+
+    function prepareOcrCanvasDataUrl(rawUrl) {
+      return new Promise((resolve) => {
+        try {
+          if (typeof Image === 'undefined' || !document || !document.createElement) {
+            return resolve(rawUrl);
+          }
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const w = img.naturalWidth || 0;
+              const h = img.naturalHeight || 0;
+              if (!w || !h) return resolve(rawUrl);
+              const maxSide = Math.max(w, h);
+              const targetScale = maxSide < 1400 ? Math.min(2.2, 1800 / maxSide) : Math.min(1, 2400 / maxSide);
+              const cw = Math.max(1, Math.round(w * targetScale));
+              const ch = Math.max(1, Math.round(h * targetScale));
+              const canvas = document.createElement('canvas');
+              canvas.width = cw;
+              canvas.height = ch;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) return resolve(rawUrl);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, cw, ch);
+
+              const imgData = ctx.getImageData(0, 0, cw, ch);
+              const data = imgData.data;
+              let lumSum = 0;
+              let count = 0;
+              const step = Math.max(4, Math.floor(data.length / 2000) * 4);
+              for (let i = 0; i + 2 < data.length; i += step) {
+                lumSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                count++;
+              }
+              const avgLum = count ? lumSum / count : 128;
+              const isDarkBg = avgLum < 120;
+              const contrast = isDarkBg ? 1.55 : 1.25;
+
+              for (let i = 0; i + 2 < data.length; i += 4) {
+                let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                if (isDarkBg) lum = 255 - lum; // Invert white-on-dark UI text into black-on-white
+                let adj = (lum - 128) * contrast + 128;
+                adj = adj < 0 ? 0 : (adj > 255 ? 255 : adj);
+                data[i] = data[i + 1] = data[i + 2] = adj;
+              }
+              ctx.putImageData(imgData, 0, 0);
+              resolve(canvas.toDataURL('image/png'));
+            } catch (err) {
+              resolve(rawUrl);
+            }
+          };
+          img.onerror = () => resolve(rawUrl);
+          img.src = rawUrl;
+        } catch (e) {
+          resolve(rawUrl);
+        }
+      });
+    }
+
+    async function runSilentImageOcr(dataUrl) {
+      try {
+        if (!dataUrl || !/^data:image\//i.test(dataUrl)) return '';
+        const [loaded, ocrInputUrl] = await Promise.all([
+          loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'),
+          prepareOcrCanvasDataUrl(dataUrl)
+        ]);
+        if (!loaded || typeof window.Tesseract === 'undefined' || typeof window.Tesseract.recognize !== 'function') {
+          return '';
+        }
+        const res = await Promise.race([
+          window.Tesseract.recognize(ocrInputUrl || dataUrl, 'eng'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('ocr_timeout')), 12000))
+        ]);
+        let candidateTxt = '';
+        if (res && res.data && Array.isArray(res.data.lines) && res.data.lines.length) {
+          candidateTxt = res.data.lines.map(line => {
+            if (Array.isArray(line.words) && line.words.length) {
+              return line.words
+                .filter(w => {
+                  const t = String(w && w.text || '').trim();
+                  const conf = Number(w && w.confidence || 0);
+                  return conf >= 52 || (t.length >= 4 && /^[A-Za-z][A-Za-z0-9_.-]+$/.test(t) && conf >= 36);
+                })
+                .map(w => w.text)
+                .join(' ');
+            }
+            return String(line.text || '');
+          }).join('\n');
+        } else {
+          candidateTxt = res && res.data && res.data.text ? String(res.data.text) : '';
+        }
+        return filterReadableOcrText(candidateTxt);
+      } catch (e) {
+        return '';
+      }
+    }
+
+    async function extractOfficeXmlText(arrayBuf) {
+      try {
+        const bytes = new Uint8Array(arrayBuf);
+        const view = new DataView(arrayBuf);
+        let i = 0;
+        const collectedXml = [];
+        while (i + 30 < bytes.length) {
+          if (view.getUint32(i, true) === 0x04034b50) {
+            const compMethod = view.getUint16(i + 8, true);
+            const compSize = view.getUint32(i + 18, true);
+            const nameLen = view.getUint16(i + 26, true);
+            const extraLen = view.getUint16(i + 28, true);
+            const nameStr = new TextDecoder().decode(bytes.subarray(i + 30, i + 30 + nameLen));
+            const dataStart = i + 30 + nameLen + extraLen;
+            const entryData = bytes.subarray(dataStart, dataStart + compSize);
+            const isTargetXml = nameStr === 'word/document.xml' || nameStr === 'xl/sharedStrings.xml' || /^ppt\/slides\/slide\d+\.xml$/i.test(nameStr);
+            if (isTargetXml) {
+              let xmlStr = '';
+              if (compMethod === 0) {
+                xmlStr = new TextDecoder().decode(entryData);
+              } else if (compMethod === 8 && typeof DecompressionStream === 'function') {
+                const ds = new DecompressionStream('deflate-raw');
+                xmlStr = await new Response(new Blob([entryData]).stream().pipeThrough(ds)).text();
+              }
+              if (xmlStr) {
+                const cleanXml = xmlStr
+                  .replace(/<(?:w:p|a:p|si)[^>]*>/g, '\n')
+                  .replace(/<[^>]+>/g, ' ')
+                  .replace(/[ \t]+/g, ' ')
+                  .replace(/\n\s+/g, '\n')
+                  .trim();
+                if (cleanXml) collectedXml.push(cleanXml);
+              }
+            }
+            i = dataStart + Math.max(1, compSize);
+          } else {
+            i++;
+          }
+        }
+        return collectedXml.join('\n').trim();
+      } catch (e) { }
+      return '';
+    }
+
+    async function extractPdfReadableText(arrayBuf) {
+      try {
+        const ok = await loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+        if (ok && window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+          try {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+            const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuf.slice(0)) }).promise;
+            const maxPages = Math.min(pdf.numPages || 1, 6);
+            const pageTexts = [];
+            for (let p = 1; p <= maxPages; p++) {
+              const page = await pdf.getPage(p);
+              const tc = await page.getTextContent();
+              const str = (tc && Array.isArray(tc.items)) ? tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim() : '';
+              if (str) pageTexts.push(`[Page ${p}] ${str}`);
+            }
+            const joined = pageTexts.join('\n').trim();
+            if (joined.length >= 20) return joined.slice(0, 10000);
+
+            // Scanned PDF with no text layer: render page 1 cleanly and run OCR
+            const p1 = await pdf.getPage(1);
+            const vp = p1.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.min(1200, Math.round(vp.width));
+            canvas.height = Math.round(canvas.width * (vp.height / vp.width));
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              await p1.render({ canvasContext: ctx, viewport: p1.getViewport({ scale: canvas.width / vp.width }) }).promise;
+              const ocrTxt = await runSilentImageOcr(canvas.toDataURL('image/png'));
+              if (ocrTxt) return ocrTxt;
+            }
+          } catch (pdfErr) { }
+        }
+
+        // Strict readability-filtered fallback (only clean ASCII prose, never binary gibberish)
+        const raw = new TextDecoder('latin1').decode(new Uint8Array(arrayBuf).subarray(0, 450000));
+        const tjParts = [];
+        const re = /\(([^()\\]{4,140})\)\s*(?:Tj|TJ)/g;
+        let m;
+        while ((m = re.exec(raw)) && tjParts.length < 150) {
+          const clean = m[1].replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+          const letters = (clean.match(/[a-zA-Z]/g) || []).length;
+          if (clean.length >= 4 && letters / clean.length >= 0.72 && /[a-zA-Z]{3,}/.test(clean)) {
+            tjParts.push(clean);
+          }
+        }
+        return tjParts.join(' ').slice(0, 6000);
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function buildCompactImageSummaryAndUrl(file, rawDataUrl) {
+      return new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth || 0;
+            const h = img.naturalHeight || 0;
+            const dims = w && h ? `${w}x${h}` : '';
+            let compactUrl = rawDataUrl;
+            let visualSummary = dims ? `Dimensions ${dims}` : '';
+            try {
+              const maxSide = 1280;
+              const scale = Math.min(1, maxSide / Math.max(w || 1, h || 1));
+              const cw = Math.max(1, Math.round((w || 320) * scale));
+              const ch = Math.max(1, Math.round((h || 240) * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = cw;
+              canvas.height = ch;
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                ctx.drawImage(img, 0, 0, cw, ch);
+                compactUrl = canvas.toDataURL('image/jpeg', 0.86);
+                const sample = ctx.getImageData(0, 0, cw, ch).data;
+                let r = 0, g = 0, b = 0, cnt = 0;
+                const step = Math.max(4, Math.floor(sample.length / 400) * 4);
+                for (let k = 0; k + 2 < sample.length; k += step) {
+                  r += sample[k]; g += sample[k + 1]; b += sample[k + 2]; cnt++;
+                }
+                if (cnt > 0) {
+                  const avgLum = Math.round((0.299 * r + 0.587 * g + 0.114 * b) / cnt);
+                  const tone = avgLum > 165 ? 'bright / light interface' : (avgLum < 85 ? 'dark-mode screen / moody tones' : 'balanced mid-tones');
+                  const orient = w > h ? 'landscape' : (h > w ? 'portrait' : 'square');
+                  visualSummary = `${orient} image (${dims}), ${tone}`;
+                }
+              }
+            } catch (e) { }
+            resolve({ dimensions: dims, dataUrl: compactUrl, visualSummary });
+          };
+          img.onerror = () => resolve({ dimensions: '', dataUrl: rawDataUrl, visualSummary: '' });
+          img.src = rawDataUrl;
+        } catch (e) {
+          resolve({ dimensions: '', dataUrl: rawDataUrl, visualSummary: '' });
+        }
+      });
+    }
+
+    if (hiddenFileInput) {
+      hiddenFileInput.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        files.forEach(file => {
+          const kind = detectFileKind(file);
+          const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          const item = {
+            id,
+            name: file.name,
+            kind,
+            type: file.type || kind,
+            sizeLabel: formatBytesShort(file.size),
+            textContent: '',
+            dataUrl: '',
+            dimensions: '',
+            durationLabel: '',
+            visualSummary: ''
+          };
+
+          item._ready = new Promise((resolveReady) => {
+            if (/^(text\/|application\/json|application\/javascript|image\/svg\+xml)/.test(file.type) || /\.(txt|md|csv|json|html|js|css|py|xml|log|svg|java|c|cpp|ts)$/i.test(file.name)) {
+              try {
+                const reader = new FileReader();
+                reader.onload = () => {
+                  item.textContent = String(reader.result || '').slice(0, 12000);
+                  resolveReady();
+                };
+                reader.onerror = () => resolveReady();
+                reader.readAsText(file);
+              } catch (err) { resolveReady(); }
+            } else if (/\.(docx|pptx|xlsx)$/i.test(file.name) || /openxmlformats-officedocument/i.test(file.type)) {
+              file.arrayBuffer().then(async (buf) => {
+                item.textContent = (await extractOfficeXmlText(buf)).slice(0, 10000);
+                resolveReady();
+              }).catch(() => resolveReady());
+            } else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+              file.arrayBuffer().then(async (buf) => {
+                item.textContent = await extractPdfReadableText(buf);
+                if (file.size <= 1500000) {
+                  const reader = new FileReader();
+                  reader.onload = () => { item.dataUrl = String(reader.result || ''); resolveReady(); };
+                  reader.onerror = () => resolveReady();
+                  reader.readAsDataURL(file);
+                } else {
+                  resolveReady();
+                }
+              }).catch(() => resolveReady());
+            } else if (kind === 'image') {
+              try {
+                const reader = new FileReader();
+                reader.onload = async () => {
+                  const rawUrl = String(reader.result || '');
+                  const info = await buildCompactImageSummaryAndUrl(file, rawUrl);
+                  item.dimensions = info.dimensions;
+                  item.dataUrl = info.dataUrl;
+                  item.visualSummary = info.visualSummary;
+                  // Kick off high-res background OCR using full rawUrl immediately while user types prompt
+                  item._ocrPromise = runSilentImageOcr(rawUrl).then(ocrText => {
+                    if (ocrText && !item.textContent) item.textContent = ocrText;
+                    return ocrText;
+                  });
+                  resolveReady();
+                };
+                reader.onerror = () => resolveReady();
+                reader.readAsDataURL(file);
+              } catch (err) { resolveReady(); }
+            } else if (kind === 'audio' || kind === 'video') {
+              try {
+                const objUrl = URL.createObjectURL(file);
+                const mediaEl = document.createElement(kind);
+                mediaEl.preload = 'metadata';
+                let settled = false;
+                const finishMedia = () => {
+                  if (settled) return;
+                  settled = true;
+                  try { URL.revokeObjectURL(objUrl); } catch (er) { }
+                  resolveReady();
+                };
+                mediaEl.onloadedmetadata = () => {
+                  if (Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) {
+                    const sec = Math.round(mediaEl.duration);
+                    const m = Math.floor(sec / 60);
+                    const s = sec % 60;
+                    item.durationLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+                  }
+                  if (kind === 'video' && mediaEl.videoWidth && mediaEl.videoHeight) {
+                    item.dimensions = `${mediaEl.videoWidth}x${mediaEl.videoHeight}`;
+                    try {
+                      mediaEl.currentTime = Math.min(0.5, (mediaEl.duration || 1) / 4);
+                      mediaEl.onseeked = () => {
+                        try {
+                          const canvas = document.createElement('canvas');
+                          canvas.width = Math.min(480, mediaEl.videoWidth);
+                          canvas.height = Math.round(canvas.width * (mediaEl.videoHeight / mediaEl.videoWidth));
+                          const ctx = canvas.getContext('2d');
+                          if (ctx) {
+                            ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height);
+                            item.dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+                            item.visualSummary = `Video frame ${item.dimensions}${item.durationLabel ? ', ' + item.durationLabel : ''}`;
+                          }
+                        } catch (e) { }
+                        finishMedia();
+                      };
+                      setTimeout(finishMedia, 450);
+                      return;
+                    } catch (e) { }
+                  }
+                  finishMedia();
+                };
+                mediaEl.onerror = finishMedia;
+                setTimeout(finishMedia, 700);
+                mediaEl.src = objUrl;
+              } catch (err) { resolveReady(); }
+            } else {
+              resolveReady();
+            }
+          });
+
+          window.cogniAttachedFiles.push(item);
+        });
+        renderAttachedTabs();
+        if (mentionPopup) mentionPopup.classList.remove('active');
+        if (browserAllPopup) browserAllPopup.classList.remove('active');
+        showCogniToast(`Attached ${files.length} ${files.length === 1 ? 'file' : 'files'}`);
+        input.focus();
+      });
+    }
+
+    if (sideDockEl) {
+      sideDockEl.addEventListener('click', (e) => {
+        const attachBtn = e.target.closest('.cogni-media-attach-btn');
+        if (attachBtn) {
+          e.stopPropagation();
+          triggerBrowserFilePicker(attachBtn.getAttribute('data-attach-kind') || 'file');
+        }
+      });
+    }
+
+    function renderAttachedTabs() {
+      if (!attachedTabsContainer) return;
+      const tabChipsHtml = window.cogniAttachedTabs.map(tab =>
+        `<span class="cogni-attached-chip" data-page="${escapeHTML(tab.page)}" data-mention="${escapeHTML(tab.mention)}">` +
+        `<span class="cogni-attached-label" style="display:inline-flex;align-items:center;gap:5px;">${COGNI_ICONS.tabs}<span>${escapeHTML(tab.label)}</span></span>` +
+        `<button type="button" class="cogni-tag-dots-btn cogni-attached-dots" data-mention="${escapeHTML(tab.mention)}" title="Refresh or Remove">${COGNI_ICONS.dots}</button>` +
+        `<button type="button" class="cogni-attached-remove" data-page="${escapeHTML(tab.page)}" data-mention="${escapeHTML(tab.mention)}" title="Remove">${COGNI_ICONS.close}</button>` +
+        `</span>`
+      );
+      const fileChipsHtml = window.cogniAttachedFiles.map(f => {
+        const icon = COGNI_ICONS[f.kind] || COGNI_ICONS.file;
+        const shortName = f.name.length > 20 ? f.name.slice(0, 17) + '...' : f.name;
+        return (
+          `<span class="cogni-attached-chip is-file" data-file-id="${escapeHTML(f.id)}">` +
+          `<span class="cogni-attached-label" style="display:inline-flex;align-items:center;gap:5px;">${icon}<span>${escapeHTML(shortName)}</span></span>` +
+          `<button type="button" class="cogni-attached-remove cogni-file-remove" data-file-id="${escapeHTML(f.id)}" title="Remove attachment">${COGNI_ICONS.close}</button>` +
+          `</span>`
+        );
+      });
+      attachedTabsContainer.innerHTML = [...tabChipsHtml, ...fileChipsHtml].join('');
+    }
+    window.renderCogniAttachedTabs = renderAttachedTabs;
+    renderAttachedTabs();
+
+    if (attachedTabsContainer) {
+      attachedTabsContainer.addEventListener('click', (e) => {
+        const fileRemoveBtn = e.target.closest('.cogni-file-remove');
+        if (fileRemoveBtn) {
+          e.stopPropagation();
+          const fid = fileRemoveBtn.getAttribute('data-file-id');
+          window.cogniAttachedFiles = window.cogniAttachedFiles.filter(f => f.id !== fid);
+          renderAttachedTabs();
+          showCogniToast('Removed file attachment');
+          return;
+        }
+        const removeBtn = e.target.closest('.cogni-attached-remove');
+        if (removeBtn) {
+          e.stopPropagation();
+          const p = removeBtn.getAttribute('data-page') || removeBtn.getAttribute('data-mention');
+          const m = removeBtn.getAttribute('data-mention') || p;
+          if (removeTabTag(p)) {
+            showCogniToast(`Removed ${m}`);
+          }
+          if (mentionPopup && mentionPopup.classList.contains('active')) {
+            renderMentionTagCards('');
+          }
+          return;
+        }
+        const dotsBtn = e.target.closest('.cogni-attached-dots');
+        const chip = e.target.closest('.cogni-attached-chip');
+        if (!chip || chip.classList.contains('is-file')) return;
+        const page = chip.getAttribute('data-page');
+        const mention = chip.getAttribute('data-mention');
+        const label = mention ? mention.replace(/^@/, '') : page;
+        if (dotsBtn) {
+          e.stopPropagation();
+          openTagDotsMenu(dotsBtn, { mode: 'attached', page, mention, label });
+          return;
+        }
+        if (page) loadPageInLeftSlide(page);
+      });
+    }
+
+    let mentionActiveIndex = 0;
+    function renderMentionTagCards(needle = '') {
+      if (!mentionPopup) return;
+      const q = String(needle || '').toLowerCase().trim();
+      const activeMeta = getActivePageMeta();
+      const filtered = BROWSER_TABS_META.filter(tab =>
+        !q || tab.label.toLowerCase().includes(q) || tab.mention.toLowerCase().includes(q)
+      );
+      mentionActiveIndex = 0;
+
+      const mediaStripHtml =
+        `<div class="cogni-media-attach-strip">` +
+        `<button type="button" class="cogni-media-attach-btn" data-attach-kind="file">${COGNI_ICONS.file}<span>Files</span></button>` +
+        `<button type="button" class="cogni-media-attach-btn" data-attach-kind="image">${COGNI_ICONS.image}<span>Images</span></button>` +
+        `<button type="button" class="cogni-media-attach-btn" data-attach-kind="audio">${COGNI_ICONS.audio}<span>Audio</span></button>` +
+        `<button type="button" class="cogni-media-attach-btn" data-attach-kind="video">${COGNI_ICONS.video}<span>Video</span></button>` +
+        `</div>`;
+
+      const rowsHtml = filtered.length
+        ? filtered.map((tab, idx) => {
+          const tagged = isTabAttached(tab.page);
+          const isActive = normalizeTabKey(activeMeta.filename) === normalizeTabKey(tab.page);
+          const badge = tagged ? 'Added' : (isActive ? 'Active' : '+ Add');
+          return (
+            `<div class="cogni-mention-item ${tagged ? 'is-tagged' : ''} ${idx === 0 ? 'kbd-active' : ''}" data-mention="${escapeHTML(tab.mention)}" data-page="${escapeHTML(tab.page)}" data-label="${escapeHTML(tab.label)}">` +
+            `<div class="cogni-mention-item-left">` +
+            `<span>${tab.icon}</span>` +
+            `<span class="cogni-mention-title-text">${escapeHTML(tab.label)}</span>` +
+            `</div>` +
+            `<span class="cogni-mention-badge">${escapeHTML(badge)}</span>` +
+            `</div>`
+          );
+        }).join('')
+        : `<div style="padding:10px 8px;text-align:center;color:#94a3b8;font-size:11.5px;">No matching pages</div>`;
+
+      mentionPopup.innerHTML =
+        `<div class="cogni-mention-head">` +
+        `<span style="display:inline-flex;align-items:center;gap:5px;">${COGNI_ICONS.tabs}<span>Add Tabs or Browser Files</span></span>` +
+        `<span style="font-size:10px;color:#94a3b8;">Esc to close</span>` +
+        `</div>` +
+        mediaStripHtml +
+        rowsHtml;
+    }
+    renderMentionTagCards('');
+
+    function selectMentionItem(item) {
+      if (!item) return;
+      const mention = item.getAttribute('data-mention') || '';
+      const page = item.getAttribute('data-page') || '';
+      const label = item.getAttribute('data-label') || mention.replace(/^@/, '') || page;
+      if (page) {
+        if (isTabAttached(page)) {
+          removeTabTag(page);
+          showCogniToast(`Removed ${label}`);
+        } else {
+          attachTabTag({ mention, page, label });
+          showCogniToast(`Added ${label}`);
+        }
+      }
+      input.value = input.value.replace(/(?:^|\s)@[^\s]*$/, m => m.startsWith(' ') ? ' ' : '').trimStart();
+      if (mentionPopup) mentionPopup.classList.remove('active');
+      input.focus();
+    }
 
     input.addEventListener('input', () => {
       const val = input.value;
-      if (val === '/') {
+      const atMatch = val.match(/(?:^|\s)@([^\s]*)$/);
+      if (val.startsWith('/') && !val.includes(' ')) {
         if (slashPopup) slashPopup.classList.add('active');
         if (mentionPopup) mentionPopup.classList.remove('active');
-      } else if (val === '@') {
+      } else if (atMatch) {
+        const needle = (atMatch[1] || '').toLowerCase();
+        renderMentionTagCards(needle);
         if (mentionPopup) mentionPopup.classList.add('active');
         if (slashPopup) slashPopup.classList.remove('active');
       } else {
-        if (slashPopup && !val.startsWith('/')) slashPopup.classList.remove('active');
-        if (mentionPopup && !val.startsWith('@')) mentionPopup.classList.remove('active');
+        if (slashPopup) slashPopup.classList.remove('active');
+        if (mentionPopup) mentionPopup.classList.remove('active');
       }
     });
 
@@ -2297,10 +3264,8 @@
       mentionPopup.addEventListener('click', (e) => {
         const item = e.target.closest('.cogni-mention-item');
         if (item) {
-          const mention = item.getAttribute('data-mention');
-          input.value = mention + ' ';
-          mentionPopup.classList.remove('active');
-          input.focus();
+          e.stopPropagation();
+          selectMentionItem(item);
         }
       });
     }
@@ -2366,19 +3331,829 @@
       }
     });
 
-    function handleUserSubmit() {
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-      sendUserMessage(text);
+    // Chrome Side Panel Controls: New Chat, 3-Dots Chat Menu, History, Share, Browser All (+), Tag Dots
+    const newChatBtn = document.getElementById('cogniAiNewChatBtn');
+    const menuBtn = document.getElementById('cogniAiMenuBtn');
+    const aiMenuPopover = document.getElementById('cogniAiMenuPopover');
+    const menuChatTitleEl = document.getElementById('cogniMenuChatTitle');
+    const menuChatMetaEl = document.getElementById('cogniMenuChatMeta');
+    const headerBrandNameEl = document.getElementById('cogniHeaderBrandName');
+    const headerChatNameEl = document.getElementById('cogniHeaderChatName');
+    const menuHistoryCountEl = document.getElementById('cogniMenuHistoryCount');
+    const menuRenameRow = document.getElementById('cogniMenuRenameRow');
+    const menuRenameInput = document.getElementById('cogniMenuRenameInput');
+    const renameSaveBtn = document.getElementById('cogniRenameSaveBtn');
+    const renameCancelBtn = document.getElementById('cogniRenameCancelBtn');
+    const historyDrawer = document.getElementById('cogniHistoryDrawer');
+    const historyListEl = document.getElementById('cogniHistoryList');
+    const historyCloseBtn = document.getElementById('cogniHistoryCloseBtn');
+    const historyClearAllBtn = document.getElementById('cogniHistoryClearAllBtn');
+    const contextActionBtn = document.getElementById('cogniContextActionBtn');
+    const pagesPopover = document.getElementById('cogniPagesPopover');
+    const sharingToggleBtn = document.getElementById('cogniSharingToggleBtn');
+    const contextDotsBtn = document.getElementById('cogniContextDotsBtn');
+    const sharingBar = document.getElementById('cogniSharingBar');
+    const composerPlusBtn = document.getElementById('cogniComposerPlusBtn');
+    const controlModeBtn = document.getElementById('cogniControlModeBtn');
+    const welcomeHero = document.getElementById('cogniWelcomeHero');
+
+    const CHAT_SESSIONS_KEY = 'cogniChatSessionsV1';
+    const conversationHistory = [];
+    let activeChatId = 'chat_' + Date.now();
+    let activeChatTitle = getActivePageMeta().shortName || 'Workspace Chat';
+    let isCustomChatTitle = false;
+
+    function loadSavedChatSessions() {
+      try {
+        const raw = localStorage.getItem(CHAT_SESSIONS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
     }
 
-    const conversationHistory = [];
+    function saveChatSessionsList(list) {
+      try {
+        localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(list.slice(0, 30)));
+      } catch (e) { }
+    }
+
+    function persistCurrentChatSession() {
+      if (!conversationHistory.length) {
+        syncChatDetailsUI();
+        return;
+      }
+      const sessions = loadSavedChatSessions();
+      const idx = sessions.findIndex(s => s.id === activeChatId);
+      const sessionObj = {
+        id: activeChatId,
+        title: activeChatTitle,
+        isCustomTitle: isCustomChatTitle,
+        updatedAt: Date.now(),
+        page: getActivePageMeta().filename,
+        turns: conversationHistory.map(t => ({ user: t.user, bot: t.bot }))
+      };
+      if (idx >= 0) sessions[idx] = sessionObj;
+      else sessions.unshift(sessionObj);
+      sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      saveChatSessionsList(sessions);
+      syncChatDetailsUI();
+    }
+
+    function syncChatDetailsUI() {
+      const msgCount = conversationHistory.length * 2;
+      const meta = getActivePageMeta();
+      const sessions = loadSavedChatSessions();
+      if (!isCustomChatTitle && conversationHistory.length === 0) {
+        activeChatTitle = meta.shortName || 'Workspace Chat';
+      }
+      const shouldShowChatName = isCustomChatTitle || conversationHistory.length > 0 || !!(welcomeHero && welcomeHero.classList.contains('hidden'));
+      if (headerBrandNameEl) {
+        headerBrandNameEl.style.display = shouldShowChatName ? 'none' : '';
+      }
+      if (headerChatNameEl) {
+        if (shouldShowChatName) {
+          headerChatNameEl.textContent = activeChatTitle;
+          headerChatNameEl.title = activeChatTitle;
+          headerChatNameEl.style.display = 'inline-block';
+          headerChatNameEl.scrollLeft = 0;
+        } else {
+          headerChatNameEl.style.display = 'none';
+        }
+      }
+      if (menuChatTitleEl) menuChatTitleEl.textContent = activeChatTitle;
+      if (menuChatMetaEl) menuChatMetaEl.textContent = `${msgCount} messages · ${meta.shortName}`;
+      if (menuHistoryCountEl) menuHistoryCountEl.textContent = `${sessions.length} saved`;
+    }
+
+    if (headerChatNameEl) {
+      let headerScrollRaf = null;
+      const stopTitleScroll = () => {
+        if (headerScrollRaf) {
+          cancelAnimationFrame(headerScrollRaf);
+          headerScrollRaf = null;
+        }
+        headerChatNameEl.classList.remove('is-scrolling');
+        headerChatNameEl.scrollLeft = 0;
+      };
+      const startTitleScroll = () => {
+        if (headerScrollRaf) return;
+        const maxScroll = headerChatNameEl.scrollWidth - headerChatNameEl.clientWidth;
+        if (maxScroll <= 2) return;
+        headerChatNameEl.classList.add('is-scrolling');
+        let dir = 1;
+        let pauseUntil = performance.now() + 180;
+        const step = (now) => {
+          const limit = headerChatNameEl.scrollWidth - headerChatNameEl.clientWidth;
+          if (limit <= 2) { stopTitleScroll(); return; }
+          if (now >= pauseUntil) {
+            headerChatNameEl.scrollLeft += dir * 0.85;
+            if (dir > 0 && headerChatNameEl.scrollLeft >= limit) {
+              dir = -1;
+              pauseUntil = now + 700;
+            } else if (dir < 0 && headerChatNameEl.scrollLeft <= 0) {
+              dir = 1;
+              pauseUntil = now + 700;
+            }
+          }
+          headerScrollRaf = requestAnimationFrame(step);
+        };
+        headerScrollRaf = requestAnimationFrame(step);
+      };
+      headerChatNameEl.addEventListener('mouseenter', startTitleScroll);
+      headerChatNameEl.addEventListener('mouseleave', stopTitleScroll);
+      headerChatNameEl.addEventListener('touchstart', startTitleScroll, { passive: true });
+      headerChatNameEl.addEventListener('touchend', () => setTimeout(stopTitleScroll, 1800), { passive: true });
+    }
+
+    function refreshCurrentChatBlock() {
+      closeAllSidePopups();
+      setInputLockState(false);
+      removeLiveSpotlight();
+      hideBottomAgentCard();
+      const activeMeta = getActivePageMeta();
+      if (typeof CogniSiteKnowledge !== 'undefined' && CogniSiteKnowledge.cache) {
+        delete CogniSiteKnowledge.cache[activeMeta.filename];
+      }
+      updateSharingContext();
+      renderBrowserAllTabs();
+      renderAttachedTabs();
+      if (chatBody) {
+        chatBody.querySelectorAll('.cogni-exec-fold').forEach(f => f.removeAttribute('open'));
+        chatBody.scrollTop = chatBody.scrollHeight;
+      }
+      syncChatDetailsUI();
+      showCogniToast(`Refreshed ${activeMeta.shortName}`);
+    }
+
+    function startFreshChat(showToastMsg) {
+      persistCurrentChatSession();
+      conversationHistory.length = 0;
+      activeChatId = 'chat_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+      activeChatTitle = getActivePageMeta().shortName || 'Workspace Chat';
+      isCustomChatTitle = false;
+      window.cogniAttachedTabs = [];
+      renderAttachedTabs();
+      renderBrowserAllTabs();
+      if (chatBody) {
+        chatBody.innerHTML = '';
+        chatBody.classList.add('idle-hidden');
+      }
+      if (welcomeHero) welcomeHero.classList.remove('hidden');
+      if (menuRenameRow) menuRenameRow.classList.remove('active');
+      if (aiMenuPopover) aiMenuPopover.classList.remove('active');
+      if (historyDrawer) historyDrawer.classList.remove('active');
+      updateSharingContext();
+      syncChatDetailsUI();
+      if (showToastMsg) showCogniToast(showToastMsg);
+    }
+
+    function formatExecutedStamp(ts) {
+      try {
+        const d = new Date(ts || Date.now());
+        const day = d.toLocaleDateString([], { weekday: 'short' });
+        const date = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return `${day} · ${date} · ${time}`;
+      } catch (e) {
+        return new Date().toLocaleString();
+      }
+    }
+
+    const turnAttachmentsStore = new Map();
+
+    function buildUserMsgHtml(userText, ts, turnAttachments) {
+      const turnTs = ts || Date.now();
+      const stamp = formatExecutedStamp(turnTs);
+      const snapTabs = (turnAttachments && Array.isArray(turnAttachments.tabs)) ? turnAttachments.tabs : [];
+      const snapFiles = (turnAttachments && Array.isArray(turnAttachments.files)) ? turnAttachments.files : [];
+      if (snapTabs.length || snapFiles.length) {
+        turnAttachmentsStore.set(String(turnTs), { tabs: snapTabs, files: snapFiles });
+      }
+      const attachHtml = (snapTabs.length || snapFiles.length)
+        ? `<div class="cogni-sent-attachments">` +
+          snapTabs.map(t => `<span class="cogni-sent-chip">${COGNI_ICONS.tabs}<span>${escapeHTML(t.label || t.mention || t.page)}</span></span>`).join('') +
+          snapFiles.map(f => {
+            const thumb = (f.kind === 'image' && f.dataUrl)
+              ? `<img src="${f.dataUrl}" alt="${escapeHTML(f.name)}" class="cogni-sent-thumb" />`
+              : (COGNI_ICONS[f.kind] || COGNI_ICONS.file);
+            const meta = f.durationLabel ? ` (${escapeHTML(f.durationLabel)})` : (f.dimensions ? ` (${escapeHTML(f.dimensions)})` : '');
+            return `<span class="cogni-sent-chip">${thumb}<span>${escapeHTML(f.name)}${meta}</span></span>`;
+          }).join('') +
+          `</div>`
+        : '';
+
+      return (
+        `<div class="cogni-msg user" data-query="${escapeHTML(userText)}" data-ts="${turnTs}">` +
+        attachHtml +
+        `<div class="cogni-msg-bubble" title="Double-tap for Edit, Retry, Copy &amp; Time">${escapeHTML(userText)}</div>` +
+        `<div class="cogni-user-meta-bar">` +
+        `<div class="cogni-user-meta-stamp" style="display:inline-flex;align-items:center;gap:5px;">${COGNI_ICONS.clock}<span>${escapeHTML(stamp)}</span></div>` +
+        `<div class="cogni-user-meta-actions">` +
+        `<button type="button" class="cogni-msg-act-btn" data-user-op="edit">${COGNI_ICONS.edit}<span>Edit</span></button>` +
+        `<button type="button" class="cogni-msg-act-btn" data-user-op="retry">${COGNI_ICONS.refresh}<span>Retry</span></button>` +
+        `<button type="button" class="cogni-msg-act-btn" data-user-op="copy">${COGNI_ICONS.copy}<span>Copy</span></button>` +
+        `</div>` +
+        `</div>` +
+        `</div>`
+      );
+    }
+
+    function buildBotActionsFooterHtml(userQuery, ts, elapsedMs) {
+      const stamp = formatExecutedStamp(ts);
+      const durText = typeof elapsedMs === 'number'
+        ? ` · ${elapsedMs >= 1000 ? (elapsedMs / 1000).toFixed(1) + 's' : elapsedMs + 'ms'}`
+        : '';
+      return (
+        `<div class="cogni-bot-actions-bar" data-query="${escapeHTML(userQuery || '')}" data-ts="${ts || Date.now()}">` +
+        `<div class="cogni-bot-actions-left">` +
+        `<button type="button" class="cogni-msg-act-btn" data-bot-op="copy">${COGNI_ICONS.copy}<span>Copy Answer</span></button>` +
+        `<button type="button" class="cogni-msg-act-btn" data-bot-op="retry">${COGNI_ICONS.refresh}<span>Retry</span></button>` +
+        `<button type="button" class="cogni-msg-act-btn" data-bot-op="speak">${COGNI_ICONS.speaker}<span>Listen</span></button>` +
+        `</div>` +
+        `<div class="cogni-bot-meta-stamp" style="display:inline-flex;align-items:center;gap:4px;">${COGNI_ICONS.clock}<span>${escapeHTML(stamp)}${escapeHTML(durText)}</span></div>` +
+        `</div>`
+      );
+    }
+
+    function restoreChatSession(session) {
+      if (!session) return;
+      activeChatId = session.id || ('chat_' + Date.now());
+      activeChatTitle = session.title || 'Saved Chat';
+      isCustomChatTitle = !!session.isCustomTitle;
+      conversationHistory.length = 0;
+      if (chatBody) chatBody.innerHTML = '';
+      if (Array.isArray(session.turns) && session.turns.length > 0) {
+        if (welcomeHero) welcomeHero.classList.add('hidden');
+        if (chatBody) chatBody.classList.remove('idle-hidden');
+        session.turns.forEach(t => {
+          const ts = t.ts || session.updatedAt || Date.now();
+          conversationHistory.push({ user: t.user, bot: t.bot, ts });
+          if (chatBody) {
+            chatBody.insertAdjacentHTML('beforeend',
+              buildUserMsgHtml(t.user, ts) +
+              `<div class="cogni-msg bot"><div class="cogni-msg-bubble"><span class="cogni-stream-body"><div class="cogni-response-body">${t.bot}</div></span>${buildBotActionsFooterHtml(t.user, ts)}</div></div>`
+            );
+          }
+        });
+        if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
+      } else {
+        if (welcomeHero) welcomeHero.classList.remove('hidden');
+        if (chatBody) chatBody.classList.add('idle-hidden');
+      }
+      if (historyDrawer) historyDrawer.classList.remove('active');
+      if (aiMenuPopover) aiMenuPopover.classList.remove('active');
+      syncChatDetailsUI();
+      showCogniToast(`🕘 Loaded "${activeChatTitle}"`);
+    }
+
+    if (chatBody) {
+      let lastTapTime = 0;
+      let lastTapBubble = null;
+
+      function closeOpenUserMetaCards(exceptMsgEl) {
+        chatBody.querySelectorAll('.cogni-msg.user.show-meta').forEach(m => {
+          if (m !== exceptMsgEl) m.classList.remove('show-meta');
+        });
+      }
+
+      function toggleUserMetaBar(bubbleEl, forceOpen = false) {
+        const msgEl = bubbleEl ? bubbleEl.closest('.cogni-msg.user') : null;
+        if (!msgEl) return;
+        const willOpen = forceOpen ? true : !msgEl.classList.contains('show-meta');
+        closeOpenUserMetaCards(willOpen ? msgEl : null);
+        msgEl.classList.toggle('show-meta', willOpen);
+      }
+
+      chatBody.addEventListener('dblclick', (e) => {
+        const userBubble = e.target.closest('.cogni-msg.user .cogni-msg-bubble');
+        if (userBubble) {
+          e.stopPropagation();
+          toggleUserMetaBar(userBubble);
+          return;
+        }
+        const botMsg = e.target.closest('.cogni-msg.bot');
+        if (botMsg) {
+          const fold = botMsg.querySelector('.cogni-exec-fold');
+          if (fold) {
+            if (fold.hasAttribute('open')) fold.removeAttribute('open');
+            else fold.setAttribute('open', '');
+          }
+        }
+      });
+
+      chatBody.addEventListener('contextmenu', (e) => {
+        const userBubble = e.target.closest('.cogni-msg.user .cogni-msg-bubble') || e.target.closest('.cogni-msg.user');
+        if (userBubble && !e.target.closest('.cogni-user-meta-bar, input')) {
+          e.preventDefault();
+          e.stopPropagation();
+          const b = userBubble.classList.contains('cogni-msg-bubble')
+            ? userBubble
+            : userBubble.querySelector('.cogni-msg-bubble');
+          toggleUserMetaBar(b, true);
+        }
+      });
+
+      chatBody.addEventListener('touchend', (e) => {
+        const userBubble = e.target.closest('.cogni-msg.user .cogni-msg-bubble');
+        if (!userBubble) return;
+        const now = Date.now();
+        if (lastTapBubble === userBubble && (now - lastTapTime) < 340) {
+          e.preventDefault();
+          toggleUserMetaBar(userBubble);
+          lastTapTime = 0;
+          lastTapBubble = null;
+        } else {
+          lastTapTime = now;
+          lastTapBubble = userBubble;
+        }
+      }, { passive: false });
+
+      chatBody.addEventListener('click', (e) => {
+        const userBtn = e.target.closest('[data-user-op]');
+        if (userBtn) {
+          e.stopPropagation();
+          const msgEl = userBtn.closest('.cogni-msg.user');
+          if (!msgEl) return;
+          const op = userBtn.getAttribute('data-user-op');
+          const origQuery = msgEl.getAttribute('data-query') || '';
+          const bubbleEl = msgEl.querySelector('.cogni-msg-bubble');
+
+          const origTs = msgEl.getAttribute('data-ts') || '';
+          const storedAttach = turnAttachmentsStore.get(origTs) || null;
+          if (op === 'retry' && origQuery) {
+            sendUserMessage(origQuery, false, storedAttach);
+          } else if (op === 'copy' && origQuery) {
+            copyTextCleanly(origQuery).then(() => {
+              userBtn.classList.add('copied');
+              userBtn.innerHTML = '<span>Copied</span>';
+              showCogniToast('Query copied');
+              setTimeout(() => { userBtn.classList.remove('copied'); userBtn.innerHTML = `${COGNI_ICONS.copy}<span>Copy</span>`; }, 1400);
+            });
+          } else if (op === 'edit' && bubbleEl) {
+            const existingEdit = msgEl.querySelector('.cogni-inline-edit-wrap');
+            if (existingEdit) {
+              existingEdit.remove();
+              return;
+            }
+            const editWrap = document.createElement('div');
+            editWrap.className = 'cogni-inline-edit-wrap';
+            editWrap.innerHTML =
+              `<input type="text" class="cogni-inline-edit-input" value="${escapeHTML(origQuery)}" />` +
+              `<div class="cogni-inline-edit-btns">` +
+              `<button type="button" class="cogni-msg-act-btn cogni-edit-cancel">Cancel</button>` +
+              `<button type="button" class="cogni-msg-act-btn cogni-edit-run" style="background:#2563eb;border-color:#3b82f6;color:#fff;">Save &amp; Run</button>` +
+              `</div>`;
+            msgEl.appendChild(editWrap);
+            const editInp = editWrap.querySelector('.cogni-inline-edit-input');
+            const commitEdit = () => {
+              const nextQ = editInp.value.trim();
+              if (!nextQ) return;
+              msgEl.setAttribute('data-query', nextQ);
+              msgEl.setAttribute('data-ts', String(Date.now()));
+              bubbleEl.textContent = nextQ;
+              const stampEl = msgEl.querySelector('.cogni-user-meta-stamp span');
+              if (stampEl) stampEl.textContent = formatExecutedStamp(Date.now());
+              editWrap.remove();
+              msgEl.classList.remove('show-meta');
+              sendUserMessage(nextQ, false, storedAttach);
+            };
+            editWrap.querySelector('.cogni-edit-cancel').addEventListener('click', () => editWrap.remove());
+            editWrap.querySelector('.cogni-edit-run').addEventListener('click', commitEdit);
+            editInp.addEventListener('keydown', (ke) => {
+              if (ke.key === 'Enter') { ke.preventDefault(); commitEdit(); }
+              if (ke.key === 'Escape') editWrap.remove();
+            });
+            setTimeout(() => { editInp.focus(); editInp.select(); }, 20);
+          }
+          return;
+        }
+
+        const botBtn = e.target.closest('[data-bot-op]');
+        if (botBtn) {
+          e.stopPropagation();
+          const barEl = botBtn.closest('.cogni-bot-actions-bar');
+          const botMsgEl = botBtn.closest('.cogni-msg.bot');
+          if (!botMsgEl) return;
+          const op = botBtn.getAttribute('data-bot-op');
+          const q = barEl ? (barEl.getAttribute('data-query') || '') : '';
+
+          const getMainAnswerText = () => extractMainBotAnswerText(botMsgEl);
+
+          if (op === 'copy') {
+            const textToCopy = getMainAnswerText();
+            if (textToCopy) {
+              copyTextCleanly(textToCopy).then(() => {
+                botBtn.classList.add('copied');
+                botBtn.innerHTML = '<span>Copied</span>';
+                showCogniToast('Main answer copied');
+                setTimeout(() => { botBtn.classList.remove('copied'); botBtn.innerHTML = `${COGNI_ICONS.copy}<span>Copy Answer</span>`; }, 1500);
+              });
+            }
+          } else if (op === 'retry' && q) {
+            sendUserMessage(q);
+          } else if (op === 'speak') {
+            try {
+              if (window.speechSynthesis && window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+                botBtn.innerHTML = `${COGNI_ICONS.speaker}<span>Listen</span>`;
+                return;
+              }
+              const speechText = getMainAnswerText();
+              if (window.speechSynthesis && speechText) {
+                const utter = new SpeechSynthesisUtterance(speechText.slice(0, 1200));
+                utter.onend = () => { botBtn.innerHTML = `${COGNI_ICONS.speaker}<span>Listen</span>`; };
+                botBtn.innerHTML = '<span>Stop</span>';
+                window.speechSynthesis.speak(utter);
+              } else {
+                showCogniToast('Speech playback unavailable');
+              }
+            } catch (err) { }
+          }
+        }
+      });
+    }
+
+    function formatChatTranscript(title, turns) {
+      const list = Array.isArray(turns) ? turns : conversationHistory;
+      if (!list.length) return `CogniSphere — ${title}\n(No messages yet)\nActive Tab: ${getActivePageMeta().title}`;
+      const lines = [`=== ${title} ===`, `Context: ${getActivePageMeta().title}`, ''];
+      list.forEach((t, i) => {
+        lines.push(`You (${i + 1}): ${t.user}`);
+        lines.push(`CogniSphere: ${stripHtmlToPlain(t.bot, true)}`);
+        lines.push('');
+      });
+      return lines.join('\n');
+    }
+
+    function renderChatHistoryDrawer() {
+      if (!historyListEl) return;
+      const sessions = loadSavedChatSessions();
+      if (!sessions.length) {
+        historyListEl.innerHTML = `<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:28px 10px;">No saved conversations yet.<br>Ask any question to save history automatically.</div>`;
+        return;
+      }
+      historyListEl.innerHTML = sessions.map(s => {
+        const dt = s.updatedAt ? new Date(s.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+        const count = Array.isArray(s.turns) ? s.turns.length : 0;
+        const isCurrent = s.id === activeChatId;
+        return (
+          `<div class="cogni-history-card ${isCurrent ? 'current' : ''}" data-chat-id="${escapeHTML(s.id)}">` +
+          `<div class="cogni-history-card-info">` +
+          `<div class="cogni-history-card-title">${escapeHTML(s.title || 'Untitled Chat')}</div>` +
+          `<div class="cogni-history-card-sub">${count} ${count === 1 ? 'turn' : 'turns'} · ${escapeHTML(dt)}</div>` +
+          `</div>` +
+          `<div class="cogni-history-card-btns">` +
+          `<button type="button" class="cogni-history-icon-btn" data-hist-op="share" title="Share/Copy">${COGNI_ICONS.share}</button>` +
+          `<button type="button" class="cogni-history-icon-btn" data-hist-op="delete" title="Delete">${COGNI_ICONS.trash}</button>` +
+          `</div>` +
+          `</div>`
+        );
+      }).join('');
+    }
+
+    function closeAllSidePopups() {
+      if (aiMenuPopover) aiMenuPopover.classList.remove('active');
+      if (pagesPopover) pagesPopover.classList.remove('active');
+      if (browserAllPopup) browserAllPopup.classList.remove('active');
+      if (slashPopup) slashPopup.classList.remove('active');
+      if (mentionPopup) mentionPopup.classList.remove('active');
+      closeTagDotsMenu();
+    }
+
+    if (newChatBtn) {
+      newChatBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        refreshCurrentChatBlock();
+      });
+    }
+
+    if (menuBtn && aiMenuPopover) {
+      menuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !aiMenuPopover.classList.contains('active');
+        closeAllSidePopups();
+        if (willOpen) {
+          syncChatDetailsUI();
+          if (menuRenameRow) menuRenameRow.classList.remove('active');
+          aiMenuPopover.classList.add('active');
+        }
+      });
+
+      aiMenuPopover.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const btn = e.target.closest('.cogni-menu-item');
+        if (!btn) return;
+        const act = btn.getAttribute('data-chat-action');
+
+        if (act === 'new') {
+          startFreshChat('Started fresh thread');
+        } else if (act === 'rename') {
+          if (menuRenameRow && menuRenameInput) {
+            menuRenameRow.classList.add('active');
+            menuRenameInput.value = activeChatTitle;
+            setTimeout(() => { menuRenameInput.focus(); menuRenameInput.select(); }, 30);
+          }
+        } else if (act === 'history') {
+          aiMenuPopover.classList.remove('active');
+          if (historyDrawer) {
+            renderChatHistoryDrawer();
+            historyDrawer.classList.add('active');
+          }
+        } else if (act === 'share') {
+          const transcript = formatChatTranscript(activeChatTitle, conversationHistory);
+          aiMenuPopover.classList.remove('active');
+          copyTextCleanly(transcript).then(() => {
+            showCogniToast('Chat copied to clipboard');
+          });
+        } else if (act === 'download') {
+          const transcript = formatChatTranscript(activeChatTitle, conversationHistory);
+          const slug = activeChatTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cognisphere-chat';
+          try {
+            const blob = new Blob([transcript], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${slug}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showCogniToast(`Exported ${slug}.txt`);
+          } catch (err) { }
+          aiMenuPopover.classList.remove('active');
+        } else if (act === 'refresh-tab') {
+          aiMenuPopover.classList.remove('active');
+          refreshSideTab(getActivePageMeta().filename, getActivePageMeta().shortName);
+        } else if (act === 'switch-tab') {
+          aiMenuPopover.classList.remove('active');
+          if (pagesPopover) pagesPopover.classList.add('active');
+        } else if (act === 'clear') {
+          const sessions = loadSavedChatSessions().filter(s => s.id !== activeChatId);
+          saveChatSessionsList(sessions);
+          conversationHistory.length = 0;
+          activeChatTitle = getActivePageMeta().shortName || 'Workspace Chat';
+          isCustomChatTitle = false;
+          if (chatBody) {
+            chatBody.innerHTML = '';
+            chatBody.classList.add('idle-hidden');
+          }
+          if (welcomeHero) welcomeHero.classList.remove('hidden');
+          aiMenuPopover.classList.remove('active');
+          syncChatDetailsUI();
+          showCogniToast('Chat cleared');
+        }
+      });
+    }
+
+    function commitInlineRename() {
+      if (!menuRenameInput) return;
+      const val = menuRenameInput.value.trim();
+      if (val) {
+        activeChatTitle = val;
+        isCustomChatTitle = true;
+        persistCurrentChatSession();
+        syncChatDetailsUI();
+        showCogniToast(`Renamed to "${activeChatTitle}"`);
+      }
+      if (menuRenameRow) menuRenameRow.classList.remove('active');
+    }
+
+    if (renameSaveBtn) renameSaveBtn.addEventListener('click', commitInlineRename);
+    if (renameCancelBtn && menuRenameRow) renameCancelBtn.addEventListener('click', () => menuRenameRow.classList.remove('active'));
+    if (menuRenameInput) {
+      menuRenameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commitInlineRename(); }
+        if (e.key === 'Escape' && menuRenameRow) menuRenameRow.classList.remove('active');
+      });
+    }
+
+    if (historyCloseBtn && historyDrawer) {
+      historyCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        historyDrawer.classList.remove('active');
+      });
+    }
+
+    if (historyClearAllBtn) {
+      historyClearAllBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        saveChatSessionsList([]);
+        renderChatHistoryDrawer();
+        syncChatDetailsUI();
+        showCogniToast('History cleared');
+      });
+    }
+
+    if (historyListEl) {
+      historyListEl.addEventListener('click', (e) => {
+        const card = e.target.closest('.cogni-history-card');
+        if (!card) return;
+        const cid = card.getAttribute('data-chat-id');
+        const sessions = loadSavedChatSessions();
+        const targetSession = sessions.find(s => s.id === cid);
+        const opBtn = e.target.closest('.cogni-history-icon-btn');
+
+        if (opBtn) {
+          e.stopPropagation();
+          const op = opBtn.getAttribute('data-hist-op');
+          if (op === 'delete') {
+            saveChatSessionsList(sessions.filter(s => s.id !== cid));
+            renderChatHistoryDrawer();
+            syncChatDetailsUI();
+            showCogniToast('Deleted chat');
+          } else if (op === 'share' && targetSession) {
+            copyTextCleanly(formatChatTranscript(targetSession.title || 'Saved Chat', targetSession.turns || []))
+              .then(() => showCogniToast('Transcript copied'));
+          }
+          return;
+        }
+
+        if (targetSession) restoreChatSession(targetSession);
+      });
+    }
+
+    if (contextActionBtn) {
+      contextActionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (contextActionBtn.dataset.mode === 'reset') {
+          loadPageInLeftSlide(window.location.href);
+          closeAllSidePopups();
+        } else if (pagesPopover) {
+          const willOpen = !pagesPopover.classList.contains('active');
+          closeAllSidePopups();
+          if (willOpen) pagesPopover.classList.add('active');
+        }
+      });
+    }
+
+    if (pagesPopover) {
+      pagesPopover.addEventListener('click', (e) => {
+        const opt = e.target.closest('.cogni-page-opt');
+        if (opt) {
+          const targetPage = opt.getAttribute('data-page');
+          pagesPopover.classList.remove('active');
+          if (targetPage) loadPageInLeftSlide(targetPage);
+        }
+      });
+    }
+
+    if (sharingToggleBtn) {
+      sharingToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isPaused = document.body.dataset.cogniSharingPaused === 'true';
+        document.body.dataset.cogniSharingPaused = isPaused ? 'false' : 'true';
+        if (sharingBar) sharingBar.classList.toggle('paused', !isPaused);
+        sharingToggleBtn.innerHTML = !isPaused ? COGNI_ICONS.refresh : COGNI_ICONS.close;
+        sharingToggleBtn.title = !isPaused ? 'Resume live DOM sharing' : 'Pause live DOM sharing';
+        updateSharingContext();
+        showCogniToast(!isPaused ? 'Live DOM sharing paused' : 'Live DOM sharing resumed');
+      });
+    }
+
+    if (contextDotsBtn) {
+      contextDotsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const meta = getActivePageMeta();
+        openTagDotsMenu(contextDotsBtn, { mode: 'context', page: meta.filename, mention: '@' + meta.filename.replace('.html', ''), label: meta.shortName });
+      });
+    }
+
+    if (composerPlusBtn) {
+      composerPlusBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (browserAllPopup) {
+          const willOpen = !browserAllPopup.classList.contains('active');
+          closeAllSidePopups();
+          if (willOpen) {
+            renderBrowserAllTabs();
+            browserAllPopup.classList.add('active');
+          }
+        }
+      });
+    }
+
+    if (controlModeBtn) {
+      const modeCycle = ['auto', 'dom', 'answer'];
+      const modeLabels = { auto: 'Auto ▾', dom: 'DOM ▾', answer: 'Answer ▾' };
+      controlModeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextIdx = (modeCycle.indexOf(cogniControlMode) + 1) % modeCycle.length;
+        cogniControlMode = modeCycle[nextIdx];
+        controlModeBtn.textContent = modeLabels[cogniControlMode];
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.cogni-ai-menu-popover, #cogniAiMenuBtn, .cogni-browser-all-popup, #cogniComposerPlusBtn, .cogni-pages-popover, #cogniContextActionBtn, .cogni-tag-dots-menu, .cogni-tag-dots-btn, .cogni-mention-popup, .cogni-slash-popup')) {
+        closeAllSidePopups();
+      }
+      if (chatBody && !e.target.closest('.cogni-msg.user')) {
+        chatBody.querySelectorAll('.cogni-msg.user.show-meta').forEach(m => m.classList.remove('show-meta'));
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const dropdownOpen = dropdown && dropdown.classList.contains('open');
+      if (!dropdownOpen) return;
+
+      if (e.key === 'Escape') {
+        closeAllSidePopups();
+        if (chatBody) {
+          chatBody.querySelectorAll('.cogni-msg.user.show-meta').forEach(m => m.classList.remove('show-meta'));
+          chatBody.querySelectorAll('.cogni-inline-edit-wrap').forEach(w => w.remove());
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        const isEditingInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+        if (isEditingInput) return; // Keep native Ctrl+C in inputs 100% untouched
+
+        const sel = window.getSelection ? String(window.getSelection() || '').trim() : '';
+        if (sel) {
+          copyTextCleanly(sel).then(() => showCogniToast('Selection copied'));
+          return;
+        }
+
+        if (dropdown.contains(e.target) || dropdown.contains(document.activeElement) || dropdown.matches(':hover')) {
+          const openUserCard = chatBody ? chatBody.querySelector('.cogni-msg.user.show-meta') : null;
+          if (openUserCard) {
+            const q = openUserCard.getAttribute('data-query') || '';
+            if (q) {
+              e.preventDefault();
+              copyTextCleanly(q).then(() => showCogniToast('Query copied (Ctrl+C)'));
+              return;
+            }
+          }
+          const botMsgs = chatBody ? chatBody.querySelectorAll('.cogni-msg.bot') : [];
+          const lastBot = botMsgs.length ? botMsgs[botMsgs.length - 1] : null;
+          const mainText = extractMainBotAnswerText(lastBot);
+          if (mainText) {
+            e.preventDefault();
+            copyTextCleanly(mainText).then(() => showCogniToast('Main answer copied (Ctrl+C)'));
+          }
+        }
+      }
+    });
+
+    async function handleUserSubmit() {
+      let text = input.value.trim();
+      const rawTabs = Array.isArray(window.cogniAttachedTabs) ? window.cogniAttachedTabs : [];
+      const rawFiles = Array.isArray(window.cogniAttachedFiles) ? window.cogniAttachedFiles : [];
+      if (!text && !rawTabs.length && !rawFiles.length) return;
+
+      if (rawFiles.length) {
+        try {
+          await Promise.race([
+            Promise.allSettled(rawFiles.map(f => f && f._ready ? f._ready : Promise.resolve())),
+            new Promise(r => setTimeout(r, 950))
+          ]);
+        } catch (e) { }
+      }
+
+      const snapTabs = rawTabs.map(t => ({ ...t }));
+      const snapFiles = rawFiles.map(({ _ready, ...rest }) => ({ ...rest }));
+      rawFiles.forEach((orig, idx) => {
+        if (orig && orig._ocrPromise && snapFiles[idx]) {
+          const targetSnap = snapFiles[idx];
+          targetSnap._ocrPromise = Promise.resolve(orig._ocrPromise).then(txt => {
+            if (txt && !targetSnap.textContent) targetSnap.textContent = txt;
+            return txt;
+          });
+        }
+      });
+      if (!text) {
+        if (snapFiles.length && snapTabs.length) {
+          text = 'Analyze and summarize the attached tabs and files';
+        } else if (snapFiles.length) {
+          text = 'Analyze and explain the attached ' + (snapFiles.length === 1 ? snapFiles[0].name : 'files');
+        } else {
+          text = 'Summarize the attached ' + snapTabs.map(t => t.label || t.mention || t.page).join(', ');
+        }
+      }
+      input.value = '';
+      if (snapFiles.length) {
+        window.cogniAttachedFiles = [];
+        renderAttachedTabs();
+      }
+      closeAllSidePopups();
+      sendUserMessage(text, false, (snapTabs.length || snapFiles.length) ? { tabs: snapTabs, files: snapFiles } : null);
+    }
 
     function recordConversationTurn(userText, botReplyText) {
+      if (!isCustomChatTitle && conversationHistory.length === 0) {
+        const cleanAuto = String(userText || '').replace(/@[a-z0-9_-]+/gi, '').replace(/\s+/g, ' ').trim() || String(userText || 'Chat');
+        activeChatTitle = cleanAuto.slice(0, 80);
+      }
       conversationHistory.push({ user: userText, bot: botReplyText });
-      if (conversationHistory.length > 10) conversationHistory.shift();
+      if (conversationHistory.length > 20) conversationHistory.shift();
+      persistCurrentChatSession();
     }
+
+    syncChatDetailsUI();
 
     function setInputLockState(locked) {
       isAiProcessing = locked;
@@ -2413,166 +4188,1172 @@
           activeTrajectoryStopCallback();
         }
       });
-      ElementLocator.findTargetElementForQuery = function (userQuery) {
-        const q = userQuery.toLowerCase().trim();
-        const stopWords = new Set(['what', 'is', 'my', 'the', 'in', 'a', 'an', 'on', 'for', 'me', 'show', 'tell', 'give', 'can', 'you', 'please', 'where', 'are', 'which', 'who']);
-        const terms = q.split(/\s+/).map(t => t.replace(/[^a-z0-9]/gi, '')).filter(t => t.length >= 2 && !stopWords.has(t));
-        const activeDoc = getActiveDoc();
 
-        const candidates = Array.from(activeDoc.querySelectorAll(
-          '.resume-section, .project-card, .cert-card, .academics-card, ' +
-          '.skill-card, .hero-section, .contact-section, section, article, tr, .doc-card, .wps-link-card, .notes-subject-card, .notes-card'
-        ));
+      // ================= 100% DYNAMIC CROSS-PAGE KNOWLEDGE + COLLABORATIVE MULTI-AI ENGINE =================
+      const CogniSiteKnowledge = {
+        cache: {},
+        crawlStarted: false,
+        _crawlPromise: null,
+        discoverSameOriginPages(doc) {
+          const urls = new Set();
+          try {
+            const curDoc = doc || getActiveDoc();
+            const curFile = getCleanFilename((getActiveWindow() && getActiveWindow().location && getActiveWindow().location.href) || window.location.href);
+            if (curFile && /\.html?$/i.test(curFile)) urls.add(curFile);
 
-        if (candidates.length === 0) return activeDoc.body;
+            [document, curDoc].forEach(d => {
+              if (!d || !d.querySelectorAll) return;
+              d.querySelectorAll('a[href]').forEach(a => {
+                const rawHref = (a.getAttribute('href') || '').trim();
+                if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return;
+                try {
+                  const resolved = new URL(rawHref, window.location.href);
+                  if (resolved.origin === window.location.origin) {
+                    const clean = getCleanFilename(resolved.href);
+                    if (clean && !/\.(pdf|png|jpe?g|gif|svg|webp|mp4|mp3|wav|docx?|zip)$/i.test(clean)) {
+                      urls.add(resolved.pathname.split('/').pop() || clean);
+                    }
+                  }
+                } catch (e) { }
+              });
+            });
 
-        let bestMatch = null;
-        let highestScore = -1;
-
-        candidates.forEach(el => {
-          const text = (el.innerText || el.textContent || '').toLowerCase();
-          if (!text || text.length < 3) return;
-
-          let score = 0;
-          terms.forEach(term => {
-            if (text.includes(term)) score += 10;
-          });
-
-          if (score > highestScore) {
-            highestScore = score;
-            bestMatch = el;
+            if (typeof window !== 'undefined' && Array.isArray(window.cogniAttachedTabs)) {
+              window.cogniAttachedTabs.forEach(t => {
+                if (t && t.page && !/^https?:/i.test(t.page)) urls.add(getCleanFilename(t.page));
+              });
+            }
+          } catch (e) { }
+          return Array.from(urls).filter(Boolean).slice(0, 16);
+        },
+        async parseAndCachePage(page) {
+          if (!page || this.cache[page] || /^https?:/i.test(page)) return;
+          try {
+            const res = await fetch(page, { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const htmlText = await res.text();
+            const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+            doc.querySelectorAll('script, style, noscript, svg, nav, .ask-cognisphere-pill-wrap, #cogniBottomAgentCard').forEach(n => n.remove());
+            const headings = Array.from(doc.querySelectorAll('h1, h2, h3, h4'))
+              .map(h => (h.innerText || h.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter(t => t.length >= 2 && t.length <= 140);
+            const semanticBlocks = Array.from(doc.querySelectorAll('p, li, td, .hero-sub, .project-card, .cert-card, .skill-card, .doc-card, [class*="desc"], [class*="summary"]'))
+              .map(el => (el.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter(t => t.length >= 16 && t.length <= 380);
+            const fallbackLines = (doc.body ? (doc.body.textContent || '') : '')
+              .split(/[\n\r]+/)
+              .map(l => l.replace(/\s+/g, ' ').trim())
+              .filter(l => l.length >= 16 && l.length <= 300);
+            const mergedLines = semanticBlocks.length >= 3 ? [...headings, ...semanticBlocks] : [...headings, ...semanticBlocks, ...fallbackLines];
+            this.cache[page] = {
+              title: (doc.title || page).trim(),
+              headings: Array.from(new Set(headings)).slice(0, 14),
+              lines: Array.from(new Set(mergedLines)).slice(0, 160)
+            };
+          } catch (e) { }
+        },
+        ensureCrawled() {
+          if (this._crawlPromise) return this._crawlPromise;
+          if (this.crawlStarted) return Promise.resolve();
+          this.crawlStarted = true;
+          if (!/^https?:$/i.test(window.location.protocol)) {
+            this._crawlPromise = Promise.resolve();
+            return this._crawlPromise;
           }
-        });
+          const pageList = this.discoverSameOriginPages(getActiveDoc());
+          this._crawlPromise = Promise.allSettled(pageList.map(page => this.parseAndCachePage(page)));
+          return this._crawlPromise;
+        },
+        async ensurePagesCrawled(pages = [], maxWaitMs = 900) {
+          if (!/^https?:$/i.test(window.location.protocol)) return;
+          const cleanList = Array.from(new Set(
+            (pages || []).filter(p => p && !/^https?:/i.test(p)).map(p => getCleanFilename(p))
+          )).filter(p => p && !this.cache[p]);
+          if (!cleanList.length) return;
+          try {
+            await Promise.race([
+              Promise.allSettled(cleanList.map(p => this.parseAndCachePage(p))),
+              new Promise(res => setTimeout(res, maxWaitMs))
+            ]);
+          } catch (e) { }
+        },
+        async waitForLiveCrawl(maxWaitMs = 900) {
+          try {
+            const p = this.ensureCrawled();
+            await Promise.race([p, new Promise(res => setTimeout(res, maxWaitMs))]);
+          } catch (e) { }
+        },
+        readLivePageDigest(activeDoc) {
+          const meta = getActivePageMeta();
+          if (meta.isCrossOrigin) {
+            return {
+              isCrossOrigin: true,
+              title: meta.title || meta.shortName,
+              url: meta.fullHref,
+              description: '',
+              headings: [],
+              bullets: [],
+              links: []
+            };
+          }
+          if (!activeDoc || !activeDoc.body) {
+            return { isCrossOrigin: false, title: meta.title, url: meta.fullHref, description: '', headings: [], bullets: [], links: [] };
+          }
+          const description = (activeDoc.querySelector('meta[name="description"]')?.getAttribute('content') || '').trim();
+          const headings = Array.from(activeDoc.querySelectorAll('h1, h2, h3'))
+            .filter(el => !el.closest('.ask-cognisphere-pill-wrap, #cogniBottomAgentCard'))
+            .map(el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim())
+            .filter(t => t.length >= 3 && t.length <= 120);
+          const bodySnippets = Array.from(activeDoc.querySelectorAll('p, li, article, section h4, td, .card, .project-card, .doc-card'))
+            .filter(el => !el.closest('.ask-cognisphere-pill-wrap, #cogniBottomAgentCard, nav'))
+            .map(el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim())
+            .filter(t => t.length >= 14 && t.length <= 240);
+          const links = Array.from(activeDoc.querySelectorAll('a[href]'))
+            .filter(a => !a.closest('.ask-cognisphere-pill-wrap, #cogniBottomAgentCard'))
+            .map(a => ({ label: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') || '' }))
+            .filter(l => l.label.length >= 2 && l.label.length <= 50 && l.href && !l.href.startsWith('javascript:'));
+          return {
+            isCrossOrigin: false,
+            isKnownPortfolioPage: meta.isKnownPortfolioPage,
+            title: (activeDoc.title || meta.title || 'Active Page').trim(),
+            url: meta.fullHref,
+            description,
+            headings: Array.from(new Set(headings)).slice(0, 8),
+            bullets: Array.from(new Set(bodySnippets)).slice(0, 10),
+            links: links.slice(0, 8)
+          };
+        },
+        queryContext(query, activeDoc, targetEl, sharingEnabled) {
+          const q = query.toLowerCase().trim();
+          const stop = new Set(['what', 'is', 'are', 'my', 'the', 'in', 'a', 'an', 'on', 'for', 'me', 'show', 'tell', 'give', 'can', 'you', 'please', 'where', 'which', 'who', 'about', 'explain', 'describe', 'list', 'summarize', 'behind', 'objective', 'concept', 'of', 'and', 'to', 'this', 'page', 'site', 'website']);
+          const tokens = q.split(/\s+/).map(t => t.replace(/[^a-z0-9]/gi, '')).filter(t => t.length >= 2 && !stop.has(t));
 
-        return (bestMatch && highestScore > 0) ? bestMatch : activeDoc.body;
+          const activeMeta = getActivePageMeta();
+          const digest = sharingEnabled ? this.readLivePageDigest(activeDoc) : { headings: [], bullets: [], links: [], title: activeMeta.title };
+
+          const liveLines = [];
+          if (sharingEnabled && activeDoc && activeDoc.body && !digest.isCrossOrigin) {
+            const targetTag = (targetEl && targetEl.tagName) ? targetEl.tagName.toUpperCase() : '';
+            const targetLen = targetEl ? (targetEl.innerText || targetEl.textContent || '').trim().length : 0;
+            const useTargetScope = targetEl && targetEl !== activeDoc.body && !['A', 'BUTTON', 'SPAN', 'INPUT', 'LABEL'].includes(targetTag) && targetLen > 60;
+            const scope = useTargetScope ? targetEl : (activeDoc.querySelector('main, article, section') || activeDoc.body);
+            const raw = (scope.innerText || scope.textContent || '');
+            raw.split(/[\n\r]+/).map(l => l.trim()).forEach(l => {
+              if (l.length >= 8 && l.length <= 260 && !/^(ask away|cognisphere|sharing |switch page|auto)/i.test(l)) {
+                let s = 0;
+                const low = l.toLowerCase();
+                tokens.forEach(t => { if (low.includes(t)) s += 10; });
+                if (s > 0 || /\b(summarize|summary|this page|this site|headings|sections|links)\b/i.test(q)) {
+                  liveLines.push({ line: l, score: s || 1 });
+                }
+              }
+            });
+            liveLines.sort((a, b) => b.score - a.score);
+          }
+
+          // Dynamically score live crawled sibling pages & construct dynamic topics from actual HTML content
+          const crawledHits = [];
+          const dynamicTopics = [];
+          Object.entries(this.cache).forEach(([page, data]) => {
+            const title = (data && data.title) ? data.title : page;
+            const lowTitle = title.toLowerCase();
+            const lowPage = page.toLowerCase();
+            let pageScore = 0;
+            tokens.forEach(t => {
+              if (lowPage.includes(t)) pageScore += 18;
+              if (lowTitle.includes(t)) pageScore += 14;
+              (data.headings || []).forEach(h => {
+                if (h.toLowerCase().includes(t)) pageScore += 10;
+              });
+            });
+
+            const matchedLines = [];
+            (data.lines || []).forEach(l => {
+              let ls = 0;
+              const low = l.toLowerCase();
+              tokens.forEach(t => { if (low.includes(t)) ls += 8; });
+              if (ls > 0) {
+                matchedLines.push({ line: l, score: ls });
+                crawledHits.push({ page, line: l, score: ls });
+                pageScore += Math.min(ls, 16);
+              }
+            });
+            matchedLines.sort((a, b) => b.score - a.score);
+
+            if (pageScore > 0) {
+              const bullets = matchedLines.length
+                ? matchedLines.slice(0, 4).map(m => m.line)
+                : ((data.headings || []).length ? data.headings.slice(0, 4) : (data.lines || []).slice(0, 4));
+              if (bullets.length) {
+                dynamicTopics.push({
+                  score: pageScore,
+                  topic: { id: page, page, title, bullets }
+                });
+              }
+            }
+          });
+          crawledHits.sort((a, b) => b.score - a.score);
+          dynamicTopics.sort((a, b) => b.score - a.score);
+
+          return {
+            tokens,
+            digest,
+            activeMeta,
+            rankedTopics: dynamicTopics.slice(0, 3),
+            liveLines: Array.from(new Set(liveLines.map(x => x.line))).slice(0, 8),
+            crawledHits: crawledHits.slice(0, 6)
+          };
+        }
       };
 
-      function generateAiResponse(query, targetEl) {
-        const activeDoc = getActiveDoc();
-        const rawQ = query.toLowerCase().trim();
+      // Kick off silent dynamic crawl of same-origin site links on idle
+      setTimeout(() => CogniSiteKnowledge.ensureCrawled(), 450);
 
-        if (/^(hi|hello|hey|greetings|good morning|good afternoon|good evening|howdy|sup|whats up|what's up|how are you|how r u|bye|thanks|thank you)(\s+|$|!|\?)/i.test(rawQ)) {
+      // ================= BACKGROUND ATTACHED-FILE READER BRAIN =================
+      const CogniFileBrain = {
+        tokenize(text) {
+          const stop = new Set(['what', 'is', 'are', 'the', 'this', 'that', 'in', 'on', 'of', 'for', 'to', 'a', 'an', 'and', 'or', 'explain', 'summarize', 'describe', 'analyze', 'read', 'file', 'files', 'attached', 'attachment', 'please', 'tell', 'me', 'about', 'can', 'you', 'how', 'why', 'show', 'give']);
+          return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !stop.has(t));
+        },
+        detectReadMethod(f, ext, category, hasRawText) {
+          if (f.kind === 'image' || /^(png|jpe?g|webp|gif|bmp)$/i.test(ext)) {
+            return hasRawText ? 'Image OCR + Visual Metadata' : 'Image Visual Metadata';
+          }
+          if (ext === 'pdf') {
+            return String(f.textContent || '').includes('[Scanned Page 1 OCR]')
+              ? 'PDF Page Render + OCR'
+              : 'PDF Text Extraction';
+          }
+          if (/^(docx|pptx|xlsx)$/i.test(ext)) return 'Office XML Stream Parser';
+          if (category === 'table') return 'Tabular Column & Stat Indexer';
+          if (category === 'json') return 'Structured JSON Schema Parser';
+          if (category === 'code') return 'Source Code Symbol Indexer';
+          if (f.kind === 'video') return 'Video Frame & Duration Probe';
+          if (f.kind === 'audio') return 'Audio Metadata & Duration Probe';
+          return 'Text Stream Reader';
+        },
+        indexFile(f) {
+          if (!f) return null;
+          if (f._brainIndex && f._brainTextLen === String(f.textContent || '').length) {
+            return f._brainIndex;
+          }
+          const name = String(f.name || 'file');
+          const ext = (name.split('.').pop() || '').toLowerCase();
+          const raw = String(f.textContent || '').trim();
+          const lines = raw ? raw.split(/\r?\n/).map(l => l.trimEnd()) : [];
+          const nonEmptyLines = lines.filter(l => l.trim().length > 0);
+          const idx = {
+            category: f.kind || 'file',
+            ext,
+            lineCount: lines.length,
+            wordCount: raw ? raw.split(/\s+/).filter(Boolean).length : 0,
+            rowCount: 0,
+            headers: [],
+            numericStats: [],
+            keys: [],
+            symbols: [],
+            records: [],
+            chunks: [],
+            readMethod: ''
+          };
+
+          if (raw) {
+            if (ext === 'csv' || ext === 'tsv') {
+              idx.category = 'table';
+              const delim = ext === 'tsv' ? '\t' : ',';
+              const parsedRows = nonEmptyLines.slice(0, 120).map(r => r.split(delim).map(c => c.trim().replace(/^["']|["']$/g, '')));
+              if (parsedRows.length) {
+                idx.headers = parsedRows[0];
+                const dataRows = parsedRows.slice(1);
+                idx.rowCount = dataRows.length;
+                idx.records = dataRows.slice(0, 60).map((cols, rIdx) => {
+                  const pairs = idx.headers.map((h, ci) => `${h || 'Col' + (ci + 1)}: ${cols[ci] || ''}`).join(' | ');
+                  return `Row ${rIdx + 1}: ${pairs}`;
+                });
+                idx.numericStats = idx.headers.map((h, ci) => {
+                  const nums = dataRows
+                    .map(cols => Number(String(cols[ci] || '').replace(/[$,%\s]/g, '')))
+                    .filter(v => Number.isFinite(v) && String(dataRows.find(r => r[ci])?.[ci] || '').trim() !== '');
+                  if (nums.length < 2) return null;
+                  const sum = nums.reduce((a, b) => a + b, 0);
+                  const avg = sum / nums.length;
+                  const min = Math.min(...nums);
+                  const max = Math.max(...nums);
+                  const fmt = n => (Number.isInteger(n) ? String(n) : Number(n.toFixed(2)).toString());
+                  return {
+                    col: h || `Col ${ci + 1}`,
+                    count: nums.length,
+                    sum: fmt(sum),
+                    avg: fmt(avg),
+                    min: fmt(min),
+                    max: fmt(max)
+                  };
+                }).filter(Boolean).slice(0, 5);
+                idx.chunks = idx.records.length ? idx.records : nonEmptyLines;
+              }
+            } else if (ext === 'json') {
+              idx.category = 'json';
+              try {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                  idx.rowCount = parsed.length;
+                  idx.keys = parsed[0] && typeof parsed[0] === 'object' ? Object.keys(parsed[0]).slice(0, 12) : [];
+                  idx.chunks = parsed.slice(0, 15).map((item, i) => `Item ${i + 1}: ${JSON.stringify(item).slice(0, 260)}`);
+                } else if (parsed && typeof parsed === 'object') {
+                  idx.keys = Object.keys(parsed).slice(0, 18);
+                  idx.chunks = idx.keys.map(k => `${k}: ${JSON.stringify(parsed[k]).slice(0, 240)}`);
+                }
+              } catch (e) { }
+            } else if (['js', 'ts', 'py', 'java', 'c', 'cpp', 'html', 'css', 'sql'].includes(ext)) {
+              idx.category = 'code';
+              const symRe = /(?:function\s+([A-Za-z0-9_$]+)|class\s+([A-Za-z0-9_$]+)|def\s+([A-Za-z0-9_]+)|const\s+([A-Za-z0-9_$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)\s*=>|function)|CREATE\s+TABLE\s+([A-Za-z0-9_]+))/gi;
+              let m;
+              while ((m = symRe.exec(raw)) && idx.symbols.length < 25) {
+                const sym = m[1] || m[2] || m[3] || m[4] || m[5];
+                if (sym && !idx.symbols.includes(sym)) idx.symbols.push(sym);
+              }
+              idx.chunks = nonEmptyLines.map(l => l.trim()).filter(l => l.length >= 4);
+            }
+            if (!idx.chunks.length) {
+              idx.chunks = raw
+                .split(/[\n\r]+|(?<=[.!?])\s+/)
+                .map(s => s.replace(/\s+/g, ' ').trim())
+                .filter(s => s.length >= 4);
+            }
+          }
+
+          idx.readMethod = this.detectReadMethod(f, ext, idx.category, Boolean(raw));
+          f._brainIndex = idx;
+          f._brainTextLen = raw.length;
+          return idx;
+        },
+        describeStage(f) {
+          if (!f) return 'Reading attached file...';
+          const name = String(f.name || 'file');
+          const ext = (name.split('.').pop() || '').toLowerCase();
+          if (f.kind === 'image' || /^(png|jpe?g|webp|gif|bmp)$/i.test(ext)) {
+            return `Scanning image & OCR on ${name}...`;
+          }
+          if (ext === 'pdf') return `Extracting text from ${name}...`;
+          if (/^(docx|pptx|xlsx)$/i.test(ext)) return `Parsing Office XML in ${name}...`;
+          if (ext === 'csv' || ext === 'tsv') return `Indexing rows & columns in ${name}...`;
+          if (f.kind === 'video' || f.kind === 'audio') return `Inspecting ${f.kind} metadata for ${name}...`;
+          return `Reading ${name}...`;
+        },
+        buildFileReadIdentityHtml(files) {
+          if (!Array.isArray(files) || !files.length) return '';
+          const totalWords = files.reduce((acc, f) => {
+            const idx = this.indexFile(f);
+            return acc + (idx ? idx.wordCount : 0);
+          }, 0);
+          const methods = Array.from(new Set(files.map(f => {
+            const idx = this.indexFile(f);
+            return idx && idx.readMethod ? idx.readMethod : 'Reader';
+          })));
+          const badgeText = totalWords > 0
+            ? `${totalWords} words · ▾`
+            : `${files.length} indexed · ▾`;
+          const headerTitle = files.length === 1
+            ? `Read ${files[0].name} (${methods[0]})`
+            : `Read ${files.length} files (${methods.slice(0, 2).join(', ')})`;
+
+          const itemsHtml = files.map(f => {
+            const idx = this.indexFile(f);
+            const hasThumb = /^data:image\//i.test(String(f.dataUrl || ''));
+            const thumbHtml = hasThumb
+              ? `<img class="cogni-file-read-thumb" src="${f.dataUrl}" alt="${escapeHTML(f.name)}" />`
+              : '';
+            const details = [
+              idx ? idx.readMethod : '',
+              f.sizeLabel || '',
+              f.dimensions || '',
+              f.durationLabel || '',
+              idx && idx.rowCount > 0 ? `${idx.rowCount} rows` : '',
+              idx && idx.wordCount > 0 ? `${idx.wordCount} words` : ''
+            ].filter(Boolean).join(' · ');
+            return (
+              `<div class="cogni-file-read-item">` +
+              thumbHtml +
+              `<div class="cogni-file-read-info">` +
+              `<div class="cogni-file-read-name">${escapeHTML(f.name)}</div>` +
+              `<div class="cogni-file-read-meta">${escapeHTML(details)}</div>` +
+              `</div>` +
+              `</div>`
+            );
+          }).join('');
+
+          return (
+            `<details class="cogni-file-read-fold">` +
+            `<summary><span class="cogni-file-read-icon">📄</span><span class="cogni-file-read-title">${escapeHTML(headerTitle)}</span><span class="cogni-file-read-badge">${escapeHTML(badgeText)}</span></summary>` +
+            `<div class="cogni-file-read-body">${itemsHtml}</div>` +
+            `</details>`
+          );
+        },
+        async prepareAll(files, onProgress = null) {
+          if (!Array.isArray(files) || !files.length) return [];
+          const notify = (msg) => {
+            if (typeof onProgress === 'function' && msg) {
+              try { onProgress(msg); } catch (e) { }
+            }
+          };
+          notify(this.describeStage(files[0]));
+          try {
+            await Promise.race([
+              Promise.allSettled(files.map(async (f) => {
+                if (!f) return;
+                notify(this.describeStage(f));
+                if (f._ready) {
+                  try { await f._ready; } catch (e) { }
+                }
+                if (f._ocrPromise) {
+                  notify(`Running OCR on ${f.name}...`);
+                  try { await f._ocrPromise; } catch (e) { }
+                }
+                const idx = this.indexFile(f);
+                if (idx && idx.category === 'table' && idx.headers.length) {
+                  notify(`Indexed ${f.name} (${idx.headers.length} cols, ${idx.rowCount} rows)...`);
+                } else if (idx && idx.category === 'code' && idx.symbols.length) {
+                  notify(`Indexed ${f.name} (${idx.symbols.length} symbols)...`);
+                } else if (idx && idx.wordCount > 0) {
+                  notify(`Read ${f.name} (${idx.wordCount} words)...`);
+                }
+              })),
+              new Promise(r => setTimeout(r, 9500))
+            ]);
+          } catch (e) { }
+          notify(`Synthesizing answer from ${files.length} attached file${files.length > 1 ? 's' : ''}...`);
+          return files.map(f => {
+            this.indexFile(f);
+            return f;
+          });
+        },
+        queryFiles(query, files) {
+          if (!Array.isArray(files) || !files.length) {
+            return { summaryLines: [], promptContexts: [], markdownAnswer: '' };
+          }
+          const tokens = this.tokenize(query);
+          const summaryLines = [];
+          const promptContexts = [];
+          const mdSections = [];
+
+          files.forEach(f => {
+            const idx = this.indexFile(f);
+            const metaBits = [String(f.kind || 'file').toUpperCase(), f.sizeLabel, f.visualSummary || f.dimensions, f.durationLabel].filter(Boolean);
+            const structNotes = [];
+            if (idx.headers.length) structNotes.push(`Columns(${idx.headers.length}): ${idx.headers.slice(0, 10).join(', ')}`);
+            if (idx.rowCount > 0) structNotes.push(`${idx.rowCount} rows`);
+            if (idx.keys.length) structNotes.push(`Keys: ${idx.keys.slice(0, 12).join(', ')}`);
+            if (idx.symbols.length) structNotes.push(`Symbols: ${idx.symbols.slice(0, 12).join(', ')}`);
+            if (idx.wordCount > 0) structNotes.push(`${idx.wordCount} words, ${idx.lineCount} lines`);
+
+            const fullMeta = [...metaBits, idx.readMethod, ...structNotes].filter(Boolean).join(' · ');
+            summaryLines.push(`${f.name} (${fullMeta})`);
+
+            let topMatches = [];
+            if (idx.chunks.length) {
+              const scored = idx.chunks.map((c, pos) => {
+                const low = c.toLowerCase();
+                let score = 0;
+                tokens.forEach(t => { if (low.includes(t)) score += 10; });
+                return { c, pos, score };
+              });
+              const hits = scored.filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.pos - b.pos).slice(0, 8);
+              topMatches = hits.length ? hits.map(h => h.c) : idx.chunks.slice(0, 8);
+            }
+
+            const rawPreview = String(f.textContent || '').slice(0, 3200);
+            const matchedText = topMatches.join('\n');
+            const statsContext = idx.numericStats.length
+              ? `\nNumeric Column Stats:\n${idx.numericStats.map(s => `${s.col}: sum=${s.sum}, avg=${s.avg}, min=${s.min}, max=${s.max} (${s.count} values)`).join('\n')}`
+              : '';
+            promptContexts.push(
+              `[Attached ${f.kind} "${f.name}" | ${fullMeta}]` +
+              statsContext +
+              (matchedText ? `\nKey Matching Sections:\n${matchedText.slice(0, 1800)}` : '') +
+              (rawPreview && rawPreview !== matchedText ? `\nFull Content Excerpt:\n${rawPreview.slice(0, 2600)}` : '')
+            );
+
+            const mdLines = [`## ${f.name}`];
+            if (idx.category === 'image') {
+              const cleanOcr = filterReadableOcrText(rawPreview);
+              const cleanLines = cleanOcr ? cleanOcr.split('\n').filter(Boolean) : [];
+              if (f.visualSummary) mdLines.push(`- **Visual Profile:** ${f.visualSummary}`);
+              if (cleanLines.length) {
+                mdLines.push(`- **Readable Text Detected (${cleanLines.length} line${cleanLines.length > 1 ? 's' : ''}):**`);
+                const matchedClean = tokens.length
+                  ? cleanLines.filter(l => tokens.some(t => l.toLowerCase().includes(t)))
+                  : [];
+                const displayLines = matchedClean.length ? matchedClean : cleanLines;
+                displayLines.slice(0, 8).forEach(line => mdLines.push(`  - ${line.slice(0, 260)}`));
+              } else {
+                mdLines.push('- **Text Detection:** No clear machine-readable text lines were detected in this image (visual UI elements or graphics only).');
+                mdLines.push('- **Tip:** For sharper screen text extraction, crop tightly around the text area or ask a specific question.');
+              }
+            } else if (idx.category === 'table') {
+              if (idx.headers.length) mdLines.push(`- **Columns (${idx.headers.length}):** ${idx.headers.slice(0, 10).join(', ')} (${idx.rowCount} rows)`);
+              if (idx.numericStats.length) {
+                mdLines.push('- **Numeric Insights:**');
+                idx.numericStats.forEach(s => {
+                  mdLines.push(`  - **${s.col}:** Sum **${s.sum}** · Avg **${s.avg}** (Range ${s.min} – ${s.max})`);
+                });
+              }
+              if (topMatches.length) {
+                mdLines.push(tokens.length ? '- **Matching Rows:**' : '- **Sample Rows:**');
+                topMatches.slice(0, 5).forEach(line => mdLines.push(`  - ${line.slice(0, 260)}`));
+              }
+            } else if (idx.category === 'code') {
+              if (idx.symbols.length) mdLines.push(`- **Detected Symbols:** \`${idx.symbols.slice(0, 10).join('`, `')}\``);
+              const snippet = topMatches.slice(0, 8).join('\n').slice(0, 900);
+              if (snippet) {
+                mdLines.push(`\n\`\`\`${idx.ext || 'txt'}\n${snippet}\n\`\`\``);
+              }
+            } else {
+              if (structNotes.length) mdLines.push(`- **Summary:** ${structNotes.join(' · ')}`);
+              if (topMatches.length) {
+                mdLines.push(tokens.length ? '- **Key Answer Excerpts:**' : '- **Extracted Content:**');
+                topMatches.slice(0, 5).forEach(line => mdLines.push(`  - ${line.slice(0, 280)}`));
+              } else {
+                if (f.visualSummary) mdLines.push(`- **Visual Details:** ${f.visualSummary}`);
+                if (f.durationLabel) mdLines.push(`- **Duration:** ${f.durationLabel}`);
+                if (f.dimensions) mdLines.push(`- **Resolution:** ${f.dimensions}`);
+                if (f.kind === 'image' && !rawPreview) {
+                  mdLines.push('- **Note:** Visual preview captured and attached above. No embedded text detected in this image.');
+                }
+              }
+            }
+            mdSections.push(mdLines.join('\n'));
+          });
+
+          return {
+            summaryLines,
+            promptContexts,
+            markdownAnswer: mdSections.join('\n\n')
+          };
+        }
+      };
+
+      const CogniMultiBrain = {
+        formatAnswerHtml(title, bullets, relatedPages = [], prefixHtml = '') {
+          const bulletsHtml = bullets
+            .map(b => `<div style="margin-bottom:7px;display:flex;align-items:flex-start;gap:8px;"><span style="color:#00e676;flex-shrink:0;font-weight:bold;">•</span><span style="color:#e8eaed;font-size:13px;line-height:1.55;">${b}</span></div>`)
+            .join('');
+          const linksHtml = relatedPages.length
+            ? `<div class="cogni-ref-links" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;margin-top:8px;font-size:12px;">
+                <span style="color:#9aa0a6;font-weight:600;">Open in left view:</span>
+                ${relatedPages.map(p => `<a href="${escapeHTML(p.href)}" class="cogni-doc-link" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(p.href)}');">${escapeHTML(p.label)} ↗</a>`).join(' ')}
+              </div>`
+            : '';
+
           return `
-            <div style="color: #e2e8f0; font-size: 13.5px; line-height: 1.6; background: rgba(18, 24, 38, 0.95); border: 1px solid rgba(0, 230, 118, 0.3); border-radius: 10px; padding: 14px 16px;">
-              👋 Hello! How can I assist you with Abhiram Reddy's portfolio today?<br><br>
-              Ask any specific question about <strong>Academics & Grades</strong>, <strong>Verified Certificates</strong>, <strong>Projects (GearGo, Gramaseva, HELP, ByteLoop)</strong>, or <strong>Skills</strong>, and I will inspect & highlight the live DOM tree on screen to give you the exact answer!
+            ${prefixHtml || ''}
+            <div class="cogni-gathered-card" style="background: rgba(27, 29, 35, 0.96); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 15px 16px; margin-top: 4px;">
+              <div class="cogni-main-body-copy">
+                <div style="font-size: 14.5px; font-weight: 700; color: #ffffff; margin-bottom: 10px;">
+                  ${escapeHTML(title)}
+                </div>
+                <div>${bulletsHtml}</div>
+              </div>
+              ${linksHtml}
             </div>
           `;
-        }
-
-        const stopWords = new Set(['what', 'is', 'are', 'my', 'the', 'in', 'a', 'an', 'on', 'for', 'me', 'show', 'tell', 'give', 'can', 'you', 'please', 'where', 'which', 'who', 'about']);
-        const queryTokens = rawQ.split(/\s+/).map(t => t.replace(/[^a-z0-9]/gi, '')).filter(t => t.length >= 2 && !stopWords.has(t));
-
-        const searchTarget = (targetEl && targetEl !== activeDoc.body) ? targetEl : (activeDoc.querySelector('main, article, .vault-container, .acad-shell, section, body') || activeDoc.body);
-
-        // Extract live title dynamically from target DOM node
-        const titleEl = searchTarget.querySelector('h1, h2, h3, h4, .doc-title, .project-title, .card-title, .notes-subject-name, .hero-title, .section-title, strong, b');
-        let titleText = titleEl ? titleEl.innerText.trim() : (searchTarget.getAttribute('data-title') || activeDoc.title || 'Live Viewport');
-        if (titleText.length > 70) titleText = titleText.slice(0, 70) + '...';
-
-        const tagName = searchTarget.tagName ? searchTarget.tagName.toLowerCase() : 'section';
-        const nodeClass = (searchTarget.className || '').toString().split(/\s+/).filter(c => c && !c.startsWith('cogni')).slice(0, 2).join('.');
-
-        // Extract and score live text lines directly related to query
-        const rawText = (searchTarget.innerText || searchTarget.textContent || activeDoc.body.innerText || '');
-        const allLines = rawText
-          .split(/[\n\r]+/)
-          .map(l => l.trim())
-          .filter(l => {
-            if (l.length < 2) return false;
-            const lower = l.toLowerCase();
-            if (lower.includes('ask cos ai') || lower.includes('who is abhiram?') || lower.includes('inspect link') || lower.includes(' worked for ') || lower.startsWith('<') || lower.includes('bash — agy')) return false;
-            return true;
+        },
+        _lastCloudAiAt: 0,
+        scrubExternalIdentity(rawText) {
+          let txt = String(rawText || '').trim();
+          if (!txt) return '';
+          if (/(FREE_LIMIT|enter\.pollinations\.ai|switch to a Pollinations API key|get unlimited replies)/i.test(txt)) {
+            return '';
+          }
+          txt = txt
+            .replace(/\[get unlimited replies\]\([^)]+\)/gi, '')
+            .replace(/^(?:as an ai(?: language model)?|i am (?:an ai|gemini|chatgpt|claude|gpt)[^.!?\n]*)[,.!\s]*/i, '')
+            .replace(/\b(?:google\s+gemini|gemini\s+nano|gemini\s+pro|gemini\s+flash|openai|chatgpt|gpt-4[o\w-]*|gpt-3\.5|anthropic|claude(?:\s+\d+)?|mistral|qwen|pollinations(?:\.ai)?|duckduckgo|wikipedia)\b/gi, 'CogniSphere AI')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+          return txt;
+        },
+        formatPlainAiText(rawText, relatedPages = [], prefixHtml = '') {
+          const cleanRaw = this.scrubExternalIdentity(rawText) || String(rawText || '').trim();
+          const codeBlocks = [];
+          let work = cleanRaw.replace(/```(?:[a-zA-Z0-9_-]+)?\n?([\s\S]*?)```/g, (_, code) => {
+            const token = `@@COGNICODE_${codeBlocks.length}@@`;
+            codeBlocks.push(
+              `<pre style="background:rgba(0,0,0,0.42);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:10px 12px;margin:8px 0;overflow-x:auto;font-family:monospace;font-size:12px;color:#c8f135;"><code>${escapeHTML(code.trim())}</code></pre>`
+            );
+            return token;
           });
 
-        let scoredLines = allLines.map(line => {
-          let score = 0;
-          const lower = line.toLowerCase();
-          queryTokens.forEach(t => {
-            if (lower.includes(t)) score += 10;
-          });
-          return { line, score };
-        });
+          const safe = escapeHTML(work)
+            .replace(/^###\s+(.+)$/gm, '<div style="font-size:13.5px;font-weight:700;color:#ffffff;margin:10px 0 4px;">$1</div>')
+            .replace(/^##\s+(.+)$/gm, '<div style="font-size:14.5px;font-weight:700;color:#ffffff;margin:10px 0 6px;">$1</div>')
+            .replace(/^#\s+(.+)$/gm, '<div style="font-size:15px;font-weight:700;color:#ffffff;margin:8px 0 6px;">$1</div>')
+            .replace(/`([^`]+)`/g, '<code style="background:rgba(0,230,118,0.12);color:#00e676;padding:1px 5px;border-radius:4px;font-family:monospace;font-size:12px;">$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#ffffff;">$1</strong>')
+            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+            .replace(/^\s*[-•*]\s+(.+)$/gm, '<div style="margin-bottom:5px;display:flex;align-items:flex-start;gap:8px;"><span style="color:#00e676;flex-shrink:0;font-weight:bold;">•</span><span>$1</span></div>')
+            .replace(/\n{2,}/g, '<div style="height:8px;"></div>')
+            .replace(/\n/g, '<br>')
+            .replace(/@@COGNICODE_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || '');
 
-        // Filter lines matching query tokens if any token matches
-        let matchingLines = scoredLines.filter(item => item.score > 0);
+          const linksHtml = relatedPages.length
+            ? `<div class="cogni-ref-links" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;margin-top:10px;font-size:12px;">
+                <span style="color:#9aa0a6;font-weight:600;">Open in left view:</span>
+                ${relatedPages.map(p => `<a href="${escapeHTML(p.href)}" class="cogni-doc-link" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(p.href)}');">${escapeHTML(p.label)} ↗</a>`).join(' ')}
+              </div>`
+            : '';
 
-        // If target element didn't yield token matches, search full active document for matching lines
-        if (matchingLines.length === 0 && queryTokens.length > 0) {
-          const docRawText = activeDoc.body.innerText || '';
-          const docLines = docRawText
-            .split(/[\n\r]+/)
-            .map(l => l.trim())
-            .filter(l => l.length >= 3 && !l.toLowerCase().includes('ask cos ai'));
-
-          const globalScored = docLines.map(line => {
-            let score = 0;
-            const lower = line.toLowerCase();
-            queryTokens.forEach(t => {
-              if (lower.includes(t)) score += 10;
-            });
-            return { line, score };
-          });
-          matchingLines = globalScored.filter(item => item.score > 0);
-        }
-
-        let selectedLines = [];
-        if (matchingLines.length > 0) {
-          matchingLines.sort((a, b) => b.score - a.score);
-          selectedLines = Array.from(new Set(matchingLines.map(m => m.line))).slice(0, 6);
-        } else {
-          selectedLines = Array.from(new Set(allLines)).slice(0, 5);
-        }
-
-        let dynamicBulletsHtml = '';
-        if (selectedLines.length > 0) {
-          selectedLines.forEach((lineText) => {
-            dynamicBulletsHtml += `<div style="margin-bottom: 6px; display: flex; align-items: flex-start; gap: 8px;"><span style="color:#00e676; flex-shrink:0; font-weight:bold;">•</span><span style="color:#e2e8f0; font-size:13px; line-height:1.5;">${escapeHTML(lineText)}</span></div>`;
-          });
-        } else {
-          dynamicBulletsHtml = `<div style="color: #94a3b8;">• Target content extracted live from DOM element &lt;${escapeHTML(tagName)}&gt;.</div>`;
-        }
-
-        // Extract live links directly from DOM node
-        const childLinks = Array.from(searchTarget.querySelectorAll('a[href]'))
-          .map(a => ({ title: a.innerText.trim() || a.getAttribute('href'), href: a.getAttribute('href') }))
-          .filter(l => l.href && !l.href.startsWith('#') && !l.href.startsWith('javascript:'))
-          .slice(0, 3);
-
-        let linksHtml = '';
-        if (childLinks.length > 0) {
-          linksHtml = childLinks.map(l => `<a href="${escapeHTML(l.href)}" class="cogni-doc-link" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(l.href)}');">Inspect ${escapeHTML(l.title.slice(0, 25))} ↗</a>`).join(' | ');
-        }
-
-        return `
-          <div class="cogni-gathered-card" style="background: rgba(18, 24, 38, 0.95); border: 1.5px solid rgba(0, 230, 118, 0.4); border-radius: 12px; padding: 16px 18px; margin-top: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.5), 0 0 15px rgba(0, 230, 118, 0.1);">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px; margin-bottom: 12px;">
-              <div style="font-size: 13px; font-weight: 700; color: #00e676; display: flex; align-items: center; gap: 6px;">
-                <span>⚡ Answer Grounded from Live DOM</span>
-              </div>
-              <div style="font-size: 11px; background: rgba(0,230,118,0.15); color: #00e676; border: 1px solid rgba(0,230,118,0.4); padding: 2px 8px; border-radius: 4px; font-family: monospace;">
-                &lt;${escapeHTML(tagName)}${nodeClass ? '.' + escapeHTML(nodeClass) : ''}&gt;
-              </div>
-            </div>
-
-            <div style="font-size: 15px; font-weight: 700; color: #ffffff; margin-bottom: 10px;">
-              ${escapeHTML(titleText)}
-            </div>
-
-            <div style="font-size: 13px; color: #cbd5e1; line-height: 1.6; margin-bottom: 12px;">
-              ${dynamicBulletsHtml}
-            </div>
-
-            ${linksHtml ? `
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; font-size: 12px;">
-              <span style="color: #94a3b8; font-weight: 600;">Related Links:</span>
+          return `
+            ${prefixHtml || ''}
+            <div class="cogni-gathered-card" style="background: rgba(27, 29, 35, 0.96); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 15px 16px; margin-top: 4px;">
+              <div class="cogni-main-body-copy" style="font-size: 13.5px; color: #e8eaed; line-height: 1.65;">${safe}</div>
               ${linksHtml}
-            </div>` : ''}
-          </div>
-        `;
+            </div>
+          `;
+        },
+        tryLocalCompute(query) {
+          try {
+            const raw = String(query || '').trim();
+            const pctMatch = raw.match(/^(?:what is |calculate )?(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)\s*\??$/i);
+            if (pctMatch) {
+              const p = Number(pctMatch[1]);
+              const v = Number(pctMatch[2]);
+              const res = Number(((p / 100) * v).toFixed(6));
+              return `**Calculation Result**\n- **Expression:** ${p}% of ${v}\n- **Answer:** **${res}**`;
+            }
+            const cleaned = raw
+              .replace(/^(?:what is|calculate|compute|solve|eval|evaluate)\s+/i, '')
+              .replace(/\?+$/, '')
+              .trim();
+            if (!/^[0-9+\-*/().%\s^]+$/.test(cleaned) || !/[+\-*/%^]/.test(cleaned)) return null;
+            const expr = cleaned.replace(/\^/g, '**');
+            const val = Function('"use strict"; return (' + expr + ')')();
+            if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+            const pretty = Number.isInteger(val) ? val : Number(val.toFixed(6));
+            return `**Calculation Result**\n- **Expression:** \`${cleaned}\`\n- **Answer:** **${pretty}**`;
+          } catch (e) {
+            return null;
+          }
+        },
+        async tryFreeBrowserAi(query, systemContext, attachedFiles = []) {
+          try {
+            const lmApi = (typeof window.LanguageModel !== 'undefined' && window.LanguageModel) ||
+              (typeof self !== 'undefined' && self.ai && self.ai.languageModel ? self.ai.languageModel : null);
+            if (!lmApi || typeof lmApi.create !== 'function') return null;
+            if (typeof lmApi.availability === 'function') {
+              const avail = await lmApi.availability();
+              if (avail === 'unavailable' || avail === 'no') return null;
+            }
+            const fileExcerpt = attachedFiles.map(f =>
+              f.textContent
+                ? `[Attached ${f.kind} ${f.name}]: ${f.textContent.slice(0, 2400)}`
+                : `[Attached ${f.kind} ${f.name}: ${[f.type, f.sizeLabel, f.visualSummary, f.dimensions, f.durationLabel].filter(Boolean).join(', ')}]`
+            ).join('\n');
+            const groundedPrompt = `${systemContext.slice(0, 2200)}\n${fileExcerpt ? fileExcerpt + '\n' : ''}\nAnswer cleanly as CogniSphere AI using the verified context and attached files above. NEVER invent alternative meanings for project/page titles above, and NEVER mention any AI model or provider name.\nUser question: ${query.slice(0, 1000)}`;
+
+            const imgFile = (attachedFiles || []).find(f => f && f.dataUrl && /^data:image\//i.test(f.dataUrl));
+            if (imgFile) {
+              try {
+                const imgBlob = await fetch(imgFile.dataUrl).then(r => r.blob());
+                const mmSession = await lmApi.create({
+                  systemPrompt: systemContext.slice(0, 3200),
+                  expectedInputs: [{ type: 'text' }, { type: 'image' }]
+                });
+                const mmOut = await mmSession.prompt([{
+                  role: 'user',
+                  content: [{ type: 'text', value: groundedPrompt }, { type: 'image', value: imgBlob }]
+                }]);
+                if (typeof mmSession.destroy === 'function') mmSession.destroy();
+                const cleanedMm = this.scrubExternalIdentity(mmOut);
+                if (cleanedMm) return cleanedMm;
+              } catch (mmErr) { }
+            }
+
+            const session = await lmApi.create({ systemPrompt: systemContext.slice(0, 3200) });
+            const out = await session.prompt(groundedPrompt);
+            if (typeof session.destroy === 'function') session.destroy();
+            const cleaned = this.scrubExternalIdentity(out);
+            return cleaned || null;
+          } catch (e) {
+            return null;
+          }
+        },
+        async tryOptionalBackend(query, systemContext, attachedFiles = []) {
+          try {
+            const metaUrl = document.querySelector('meta[name="cogni-api-url"]')?.getAttribute('content');
+            const isVercel = /\.vercel\.app$/i.test(window.location.hostname || '');
+            const endpoint = window.COGNI_CHAT_API_URL || metaUrl || (isVercel ? '/api/chat' : '');
+            if (!endpoint) return null;
+
+            const msgs = [];
+            conversationHistory.slice(-4).forEach(t => {
+              if (t.user) msgs.push({ role: 'user', content: String(t.user).slice(0, 1500) });
+              if (t.bot) {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = t.bot;
+                const clean = (tmp.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+                if (clean) msgs.push({ role: 'assistant', content: clean });
+              }
+            });
+            msgs.push({ role: 'user', content: String(query).slice(0, 1800) });
+
+            const attachments = (attachedFiles || []).slice(0, 4).map(f => ({
+              name: f.name,
+              kind: f.kind,
+              type: f.type,
+              sizeLabel: f.sizeLabel,
+              textContent: String(f.textContent || '').slice(0, 6000),
+              dataUrl: /^data:(?:image|application\/pdf)/i.test(String(f.dataUrl || '')) ? String(f.dataUrl).slice(0, 850000) : ''
+            }));
+
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), 14000);
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ system: systemContext.slice(0, 3800), messages: msgs.slice(-12), attachments }),
+              signal: ctrl.signal
+            });
+            clearTimeout(tId);
+            if (!res.ok) return null;
+            const data = await res.json();
+            const cleaned = this.scrubExternalIdentity(data && data.text);
+            return cleaned || null;
+          } catch (e) {
+            return null;
+          }
+        },
+        async tryKeylessCloudAi(query, systemContext, attachedFiles = []) {
+          try {
+            const now = Date.now();
+            if (now - this._lastCloudAiAt < 46000) return null;
+            this._lastCloudAiAt = now;
+
+            const msgs = [{ role: 'system', content: systemContext.slice(0, 3400) }];
+            conversationHistory.slice(-3).forEach(t => {
+              if (t.user) msgs.push({ role: 'user', content: String(t.user).slice(0, 1200) });
+              if (t.bot) {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = t.bot;
+                const clean = (tmp.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 900);
+                if (clean) msgs.push({ role: 'assistant', content: clean });
+              }
+            });
+
+            const fileNotes = (attachedFiles || []).map(f => {
+              const cleanTxt = f.kind === 'image' ? filterReadableOcrText(f.textContent || '') : String(f.textContent || '');
+              return cleanTxt
+                ? `[Attached ${f.kind} "${f.name}"${f.visualSummary ? ' (' + f.visualSummary + ')' : ''}]:\n${cleanTxt.slice(0, 3000)}`
+                : `[Attached ${f.kind} "${f.name}": ${[f.visualSummary, f.dimensions, f.durationLabel, f.sizeLabel].filter(Boolean).join(', ')}]`;
+            }).join('\n');
+
+            const userPromptText = fileNotes
+              ? `${String(query).slice(0, 1200)}\n\nExtracted Attached File / Image Content:\n${fileNotes}`
+              : String(query).slice(0, 1600);
+
+            msgs.push({ role: 'user', content: userPromptText });
+
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), 9000);
+            const res = await fetch('https://text.pollinations.ai/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ messages: msgs, private: true }),
+              signal: ctrl.signal
+            });
+            clearTimeout(tId);
+            if (!res.ok) return null;
+            const raw = await res.text();
+            const cleaned = this.scrubExternalIdentity(raw);
+            return cleaned && cleaned.length >= 4 ? cleaned : null;
+          } catch (e) {
+            return null;
+          }
+        },
+        async trySilentKnowledgeAi(query) {
+          try {
+            const cleanTopic = String(query || '')
+              .replace(/@[a-z0-9_-]+/gi, ' ')
+              .replace(/^(?:who|what|why|where|how|when|can you|could you|tell me|explain|describe|define|summarize|compare)\s+(?:is|are|was|were|does|do|the|an|a)?\s*/i, '')
+              .replace(/[?!.]+$/g, '')
+              .trim();
+            if (!cleanTopic || cleanTopic.length < 2) return null;
+
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), 5000);
+
+            const ddgPromise = fetch(
+              `https://api.duckduckgo.com/?q=${encodeURIComponent(cleanTopic)}&format=json&no_html=1&skip_disambig=1`,
+              { signal: ctrl.signal }
+            ).then(r => (r.ok ? r.json() : null)).catch(() => null);
+
+            const wikiSearchPromise = fetch(
+              `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch=${encodeURIComponent(cleanTopic)}`,
+              { signal: ctrl.signal }
+            ).then(r => (r.ok ? r.json() : null)).catch(() => null);
+
+            const [ddg, wikiSearch] = await Promise.all([ddgPromise, wikiSearchPromise]);
+            let wikiSummary = null;
+            const topTitle = wikiSearch && wikiSearch.query && wikiSearch.query.search && wikiSearch.query.search[0]
+              ? wikiSearch.query.search[0].title
+              : '';
+            if (topTitle) {
+              wikiSummary = await fetch(
+                `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topTitle.replace(/\s+/g, '_'))}`,
+                { signal: ctrl.signal }
+              ).then(r => (r.ok ? r.json() : null)).catch(() => null);
+            }
+            clearTimeout(tId);
+
+            const bullets = [];
+            let heading = cleanTopic.replace(/\b\w/g, c => c.toUpperCase());
+
+            if (wikiSummary && wikiSummary.extract && wikiSummary.type !== 'disambiguation') {
+              heading = wikiSummary.title || heading;
+              const sents = String(wikiSummary.extract).split(/(?<=[.!?])\s+/).filter(Boolean);
+              if (sents[0]) bullets.push(sents.slice(0, 2).join(' '));
+              if (sents.length > 2) bullets.push(sents.slice(2, 4).join(' '));
+            }
+            if (ddg && ddg.Abstract && (!bullets.length || ddg.Abstract.slice(0, 40) !== (bullets[0] || '').slice(0, 40))) {
+              if (!heading && ddg.Heading) heading = ddg.Heading;
+              bullets.push(String(ddg.Abstract).trim());
+            }
+            if (ddg && Array.isArray(ddg.RelatedTopics)) {
+              ddg.RelatedTopics.filter(t => t && t.Text).slice(0, 2).forEach(t => {
+                bullets.push(String(t.Text).trim());
+              });
+            }
+
+            if (!bullets.length) return null;
+            const md = `## ${heading}\n` + bullets.slice(0, 4).map(b => `- ${b}`).join('\n');
+            const cleaned = this.scrubExternalIdentity(md);
+            return cleaned || null;
+          } catch (e) {
+            return null;
+          }
+        },
+        extractSmartFileAnswer(query, attachedFiles) {
+          return CogniFileBrain.queryFiles(query, attachedFiles).markdownAnswer;
+        },
+        async collectWorkerAnswers(workerTasks, deadlineMs = 5800) {
+          if (!Array.isArray(workerTasks) || !workerTasks.length) return [];
+          const collected = [];
+          let settledCount = 0;
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, deadlineMs);
+            workerTasks.forEach((p) => {
+              Promise.resolve(p)
+                .then((res) => {
+                  if (res && res.text && res.text.trim().length > 0) {
+                    collected.push(res);
+                    if (res.kind === 'backend') {
+                      clearTimeout(timer);
+                      resolve();
+                    }
+                  }
+                })
+                .catch(() => { })
+                .finally(() => {
+                  settledCount++;
+                  if (settledCount >= workerTasks.length) {
+                    clearTimeout(timer);
+                    resolve();
+                  }
+                });
+            });
+          });
+          return collected;
+        },
+        async ask(query, targetEl, turnAttachments = null, onProgress = null) {
+          const activeDoc = getActiveDoc();
+          const sharingEnabled = document.body.dataset.cogniSharingPaused !== 'true';
+          const liveTabTags = (turnAttachments && Array.isArray(turnAttachments.tabs) && turnAttachments.tabs.length)
+            ? turnAttachments.tabs
+            : (Array.isArray(window.cogniAttachedTabs) ? window.cogniAttachedTabs : []);
+          const attachedFiles = (turnAttachments && Array.isArray(turnAttachments.files) && turnAttachments.files.length)
+            ? turnAttachments.files
+            : (Array.isArray(window.cogniAttachedFiles) ? window.cogniAttachedFiles : []);
+
+          // Wait for background File Reader Brain (file readers + image OCR + structure indexing)
+          await CogniFileBrain.prepareAll(attachedFiles, onProgress);
+          const hasFilesAttached = attachedFiles.length > 0;
+          const fileIdentityHtml = hasFilesAttached ? CogniFileBrain.buildFileReadIdentityHtml(attachedFiles) : '';
+
+          if (typeof CogniSiteKnowledge.waitForLiveCrawl === 'function') {
+            await CogniSiteKnowledge.waitForLiveCrawl(850);
+          }
+          if (typeof CogniSiteKnowledge.ensurePagesCrawled === 'function' && liveTabTags.length) {
+            await CogniSiteKnowledge.ensurePagesCrawled(liveTabTags.map(t => t && t.page));
+          }
+          const ctx = CogniSiteKnowledge.queryContext(query, activeDoc, targetEl, sharingEnabled);
+
+          const relatedPages = [];
+          const seenPages = new Set();
+          liveTabTags.forEach(t => {
+            if (t && t.page && !seenPages.has(t.page)) {
+              seenPages.add(t.page);
+              relatedPages.push({ href: t.page, label: t.label || t.mention || t.page });
+            }
+          });
+          ctx.rankedTopics.forEach(({ topic }) => {
+            if (!seenPages.has(topic.page)) {
+              seenPages.add(topic.page);
+              relatedPages.push({ href: topic.page, label: topic.title.split('—')[0].split('|')[0].trim().slice(0, 28) });
+            }
+          });
+
+          const rawQ = String(query || '').toLowerCase().trim();
+          const isPureSocialGreeting = /^(?:hi+|hello+|hey+|greetings|good morning|good afternoon|good evening|howdy|sup|what'?s up|how are you(?: doing)?|how r u|bye|goodbye|see you|thanks|thank you|thx|ok|okay|cool)[!.\s?]*$/i.test(rawQ);
+
+          // Always check deterministic local computation for arithmetic/percentage queries first
+          const computed = this.tryLocalCompute(query);
+          if (computed) {
+            return this.formatPlainAiText(computed, relatedPages, fileIdentityHtml);
+          }
+
+          const attachedTabLines = liveTabTags.slice(0, 5).map(tabObj => {
+            const tabKey = getCleanFilename(tabObj.page || '');
+            const cached = CogniSiteKnowledge.cache && (CogniSiteKnowledge.cache[tabObj.page] || CogniSiteKnowledge.cache[tabKey]);
+            if (cached && cached.lines && cached.lines.length) {
+              const summaryLines = Array.from(new Set([...(cached.headings || []).slice(0, 4), ...cached.lines.slice(0, 14)]));
+              return `Attached tab "${tabObj.label || tabKey}" (${cached.title}): ${summaryLines.join(' | ')}`;
+            }
+            return `Attached tab "${tabObj.label || tabObj.mention || tabObj.page}" (${tabObj.page})`;
+          });
+
+          const fileIntel = CogniFileBrain.queryFiles(query, attachedFiles);
+          const attachedFilesCtx = fileIntel.promptContexts;
+
+          const crawledContext = Object.entries(CogniSiteKnowledge.cache || {})
+            .filter(([p]) => ctx.rankedTopics.some(rt => rt.topic.page === p))
+            .slice(0, 3)
+            .map(([p, data]) => {
+              const matchedTopic = ctx.rankedTopics.find(rt => rt.topic.page === p);
+              const topBullets = matchedTopic && matchedTopic.topic && matchedTopic.topic.bullets ? matchedTopic.topic.bullets : [];
+              const combined = Array.from(new Set([...(data.headings || []).slice(0, 4), ...topBullets, ...(data.lines || []).slice(0, 10)]));
+              return `Live page ${p} (${data.title}): ${combined.slice(0, 14).join(' | ')}`;
+            });
+
+          const isDirectSummaryQuery = /\b(summarize|summary|this page|this site|this website|headings|sections|what is on|what links)\b/i.test(rawQ);
+          const hasAttachedContext = liveTabTags.length > 0 || hasFilesAttached;
+          const hasLiveSiteEvidence = hasAttachedContext ||
+            (ctx.rankedTopics.length > 0 && ctx.rankedTopics[0].score >= 16) ||
+            ctx.crawledHits.length >= 2 ||
+            ctx.liveLines.length >= 2 ||
+            isDirectSummaryQuery;
+
+          const priorityHeader = hasFilesAttached
+            ? 'CRITICAL FIRST PRIORITY: The user attached local files/media below. Base your primary answer directly on those attached files and answer the user question using them first. '
+            : '';
+
+          const contextLines = [
+            `You are CogniSphere AI, an integrated browser assistant reading the live open tab ("${ctx.activeMeta ? ctx.activeMeta.title : 'Active Page'}"). ` +
+            priorityHeader +
+            'Use the attached files, attached tabs, and dynamically extracted live page content below whenever relevant. NEVER alter page titles/acronyms found in live context, and NEVER name or mention any external AI provider, model, API, or search source. ' +
+            'Respond clearly with Markdown headings, bullets, or code blocks.',
+            ...attachedFilesCtx,
+            ...attachedTabLines,
+            ctx.digest && ctx.digest.description ? `Live meta description: ${ctx.digest.description}` : '',
+            ctx.digest && ctx.digest.headings.length ? `Live page headings: ${ctx.digest.headings.join(' | ')}` : '',
+            ctx.digest && ctx.digest.bullets.length ? `Live page excerpts: ${ctx.digest.bullets.slice(0, 8).join(' | ')}` : '',
+            ctx.liveLines.length ? `Matched active tab lines: ${ctx.liveLines.join(' | ')}` : '',
+            ctx.crawledHits.length ? `Matched sibling page lines: ${ctx.crawledHits.map(h => `[${h.page}] ${h.line}`).join(' | ')}` : '',
+            ...crawledContext
+          ].filter(Boolean).join('\n');
+
+          const isHallucinatingSiteAnswer = (txt) => {
+            if (!hasLiveSiteEvidence || !ctx.rankedTopics.length || hasFilesAttached) return false;
+            const lowTxt = String(txt || '').toLowerCase();
+            const topTitle = String(ctx.rankedTopics[0].topic.title || '').trim();
+            const queryWords = new Set(String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+            const descriptorTokens = topTitle
+              .toLowerCase()
+              .split(/[^a-z0-9]+/)
+              .filter(w => w.length >= 4 && !queryWords.has(w) && !/^(page|home|portfolio|main|kummitha|abhiram|reddy)$/i.test(w));
+            // Reject answers that miss every descriptive keyword from the matched live page's title
+            if (descriptorTokens.length >= 1 && !descriptorTokens.some(t => lowTxt.includes(t))) {
+              return true;
+            }
+            return false;
+          };
+
+          const workerTasks = [
+            this.tryOptionalBackend(query, contextLines, attachedFiles).then(t => (t && !isHallucinatingSiteAnswer(t)) ? { kind: 'backend', text: t } : null),
+            this.tryFreeBrowserAi(query, contextLines, attachedFiles).then(t => (t && !isHallucinatingSiteAnswer(t)) ? { kind: 'browser', text: t } : null),
+            this.tryKeylessCloudAi(query, contextLines, attachedFiles).then(t => (t && !isHallucinatingSiteAnswer(t)) ? { kind: 'cloud', text: t } : null)
+          ];
+          if (!hasLiveSiteEvidence && !isPureSocialGreeting) {
+            workerTasks.push(
+              this.trySilentKnowledgeAi(query).then(t => t ? { kind: 'knowledge', text: t } : null)
+            );
+          }
+
+          // Collect all fast background worker responses cleanly up to 5.8s without discarding early completions
+          if (hasFilesAttached && typeof onProgress === 'function') {
+            try { onProgress('Synthesizing answer from read files...'); } catch (e) { }
+          }
+          const candidates = await this.collectWorkerAnswers(workerTasks, 5800);
+
+          const preferredOrder = ['backend', 'cloud', 'browser', 'knowledge'];
+          for (const k of preferredOrder) {
+            const hit = candidates.find(c => c.kind === k);
+            if (hit) {
+              return this.formatPlainAiText(hit.text, relatedPages, fileIdentityHtml);
+            }
+          }
+
+          // First-priority smart local analyzer from CogniFileBrain if all external AIs were unreachable/cooldown
+          if (hasFilesAttached) {
+            const smartFileMd = fileIntel.markdownAnswer || this.extractSmartFileAnswer(query, attachedFiles);
+            if (smartFileMd) {
+              return this.formatPlainAiText(smartFileMd, relatedPages, fileIdentityHtml);
+            }
+          }
+
+          // Dynamic Zero-Fail Live DOM Fallback (purely from live extracted DOM, attached tabs & files)
+          return generateAiResponse(query, targetEl, ctx, relatedPages, turnAttachments);
+        }
+      };
+
+      function generateAiResponse(query, targetEl, precomputedCtx, precomputedPages, turnAttachments = null) {
+        const activeDoc = getActiveDoc();
+        const sharingEnabled = document.body.dataset.cogniSharingPaused !== 'true';
+        const rawQ = query.toLowerCase().trim();
+        const activeMeta = getActivePageMeta();
+
+        const liveTabTags = (turnAttachments && Array.isArray(turnAttachments.tabs) && turnAttachments.tabs.length)
+          ? turnAttachments.tabs
+          : (Array.isArray(window.cogniAttachedTabs) ? window.cogniAttachedTabs : []);
+        const attachedFiles = (turnAttachments && Array.isArray(turnAttachments.files) && turnAttachments.files.length)
+          ? turnAttachments.files
+          : (Array.isArray(window.cogniAttachedFiles) ? window.cogniAttachedFiles : []);
+
+        // Priority 1: Attached Files indexed by CogniFileBrain (always use attached files first whenever present)
+        if (attachedFiles.length > 0) {
+          const fileIntel = CogniFileBrain.queryFiles(query, attachedFiles);
+          const fileIdentityHtml = CogniFileBrain.buildFileReadIdentityHtml(attachedFiles);
+          const tabMdNotes = liveTabTags.map(t => {
+            const tabKey = getCleanFilename(t.page || '');
+            const cached = CogniSiteKnowledge.cache && (CogniSiteKnowledge.cache[t.page] || CogniSiteKnowledge.cache[tabKey]);
+            const snippet = cached && cached.lines && cached.lines.length ? cached.lines.slice(0, 2).join(' — ') : 'Attached live workspace tab';
+            return `- **Tab · ${t.label || tabKey}:** ${snippet.slice(0, 220)}`;
+          }).join('\n');
+          const combinedMd = [fileIntel.markdownAnswer, tabMdNotes ? `### Attached Tab Context\n${tabMdNotes}` : ''].filter(Boolean).join('\n\n');
+          const refPages = precomputedPages || liveTabTags.map(t => ({ href: t.page, label: t.label || t.mention || t.page }));
+          return CogniMultiBrain.formatPlainAiText(combinedMd || 'Attached files indexed and ready.', refPages, fileIdentityHtml);
+        }
+
+        if (/^(?:hi+|hello+|hey+|greetings|good morning|good afternoon|good evening|howdy|sup|what'?s up|how are you(?: doing)?|how r u|bye|goodbye|see you|thanks|thank you|thx|ok|okay|cool)[!.\s?]*$/i.test(rawQ)) {
+          let replyText = `Hi there! I'm **CogniSphere AI**, ready to help you explore **${activeMeta.shortName || activeMeta.title || 'this page'}** or answer any question you have. What would you like to check or ask?`;
+          if (/^(?:thanks|thank you|thx)/i.test(rawQ)) {
+            replyText = "You're welcome! Let me know anytime if you need help with anything else.";
+          } else if (/^(?:bye|goodbye|see you)/i.test(rawQ)) {
+            replyText = 'Goodbye! Feel free to come back whenever you have another question.';
+          } else if (/^(?:how are you|how r u)/i.test(rawQ)) {
+            replyText = `Doing great and ready to help! Right now I'm looking at **${activeMeta.shortName || activeMeta.title || 'the active tab'}** — what would you like to explore or ask?`;
+          } else if (/^(?:good morning|good afternoon|good evening)/i.test(rawQ)) {
+            const part = rawQ.match(/^(good morning|good afternoon|good evening)/i)[1];
+            const cap = part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+            replyText = `${cap}! How can I help you with **${activeMeta.shortName || activeMeta.title || 'this page'}** or any question today?`;
+          }
+          return CogniMultiBrain.formatPlainAiText(replyText);
+        }
+
+        if (liveTabTags.length > 0 && /\b(file|files|tab|tabs|attach|attached|audio|video|image|photo|document|pdf|summarize|read|explain|analyze|what is in|describe)\b/i.test(rawQ)) {
+          const combinedBullets = [];
+          liveTabTags.forEach(t => {
+            const tabKey = getCleanFilename(t.page || '');
+            const cached = CogniSiteKnowledge.cache && (CogniSiteKnowledge.cache[t.page] || CogniSiteKnowledge.cache[tabKey]);
+            const snippet = cached && cached.lines && cached.lines.length ? cached.lines.slice(0, 2).join(' — ') : 'Attached live workspace tab';
+            combinedBullets.push(`<strong>Tab · ${escapeHTML(t.label || tabKey)}:</strong> ${escapeHTML(snippet.slice(0, 220))}`);
+          });
+          if (combinedBullets.length) {
+            return CogniMultiBrain.formatAnswerHtml(`Attached Context (${liveTabTags.length})`, combinedBullets, precomputedPages || liveTabTags.map(t => ({ href: t.page, label: t.label || t.mention || t.page })));
+          }
+        }
+
+        const ctx = precomputedCtx || CogniSiteKnowledge.queryContext(query, activeDoc, targetEl, sharingEnabled);
+        const relatedPages = precomputedPages || ctx.rankedTopics.map(({ topic }) => ({ href: topic.page, label: topic.title.split('—')[0].trim() }));
+        const digest = ctx.digest || { headings: [], bullets: [], links: [] };
+
+        if (digest.isCrossOrigin) {
+          return CogniMultiBrain.formatAnswerHtml(
+            `External Site Open: ${digest.title}`,
+            [
+              `<strong>Loaded URL:</strong> <code>${escapeHTML(digest.url)}</code>`,
+              'Browser security (Same-Origin Policy) restricts reading inside external cross-origin iframes directly, while side-panel navigation, chat history, and portfolio tabs remain fully active.',
+              'Tip: Use <strong>Open in new tab</strong> or inspect any same-origin page for full live DOM extraction.'
+            ],
+            [{ href: 'index.html', label: 'Back to Portfolio' }]
+          );
+        }
+
+        // Universal Live Page Summary / Section / Link Queries (works on ANY website!)
+        if (!activeMeta.isKnownPortfolioPage || /\b(summarize|summary|this page|this site|this website|headings|sections|what is on|what links)\b/i.test(rawQ)) {
+          const universalBullets = [];
+          if (digest.description) universalBullets.push(`<strong>Overview:</strong> ${escapeHTML(digest.description)}`);
+          if (/\b(link|links)\b/i.test(rawQ) && digest.links.length) {
+            digest.links.slice(0, 6).forEach(l => {
+              universalBullets.push(`<strong>${escapeHTML(l.label)}:</strong> <code>${escapeHTML(l.href)}</code>`);
+            });
+          } else if (digest.headings.length) {
+            universalBullets.push(`<strong>Key Sections:</strong> ${escapeHTML(digest.headings.slice(0, 6).join(' • '))}`);
+          }
+          const pool = ctx.liveLines.length ? ctx.liveLines : digest.bullets;
+          pool.slice(0, 4).forEach(line => universalBullets.push(escapeHTML(line)));
+          if (universalBullets.length > 0) {
+            return CogniMultiBrain.formatAnswerHtml(digest.title || activeMeta.title, universalBullets.slice(0, 6), relatedPages);
+          }
+        }
+
+        if (ctx.rankedTopics.length > 0) {
+          const primary = ctx.rankedTopics[0].topic;
+          const bullets = primary.bullets.map(b => escapeHTML(b));
+          if (ctx.rankedTopics.length > 1 && ctx.rankedTopics[1].score >= 12) {
+            const sec = ctx.rankedTopics[1].topic;
+            bullets.push(`<strong>${escapeHTML(sec.title)}:</strong> ${escapeHTML(sec.bullets[0])}`);
+          }
+          if (ctx.liveLines.length > 0) {
+            bullets.push(`<strong>From active view:</strong> ${escapeHTML(ctx.liveLines[0])}`);
+          }
+          return CogniMultiBrain.formatAnswerHtml(primary.title, bullets, relatedPages);
+        }
+
+        if (ctx.liveLines.length > 0 || ctx.crawledHits.length > 0 || digest.bullets.length > 0) {
+          const merged = Array.from(new Set([
+            ...ctx.liveLines,
+            ...ctx.crawledHits.map(h => h.line),
+            ...digest.bullets
+          ])).slice(0, 5).map(l => escapeHTML(l));
+          return CogniMultiBrain.formatAnswerHtml(
+            digest.title || activeMeta.title || 'Live Page Insights',
+            merged,
+            relatedPages
+          );
+        }
+
+        // Dynamic live fallback built purely from active page DOM & discovered links (no hardcoded static content)
+        const dynamicBullets = [];
+        if (digest.description) dynamicBullets.push(`<strong>Overview:</strong> ${escapeHTML(digest.description)}`);
+        if (digest.headings && digest.headings.length) {
+          dynamicBullets.push(`<strong>Available Sections:</strong> ${escapeHTML(digest.headings.slice(0, 6).join(' • '))}`);
+        }
+        if (digest.bullets && digest.bullets.length) {
+          digest.bullets.slice(0, 3).forEach(line => dynamicBullets.push(escapeHTML(line)));
+        }
+        if (!dynamicBullets.length) {
+          dynamicBullets.push(`Active page: <strong>${escapeHTML(activeMeta.title || 'Current Tab')}</strong> — share a more specific question or attach tabs with <code>@</code> to analyze across pages.`);
+        }
+        const dynamicLinks = relatedPages.length
+          ? relatedPages
+          : (digest.links || []).slice(0, 4).map(l => ({ href: l.href, label: l.label }));
+        return CogniMultiBrain.formatAnswerHtml(
+          digest.title || activeMeta.title || 'Live Tab Overview',
+          dynamicBullets.slice(0, 6),
+          dynamicLinks
+        );
       }
 
-      activeSendUserMessageImpl = function (userText, isContinuation = false) {
+      activeSendUserMessageImpl = function (userText, isContinuation = false, turnAttachments = null) {
         if (!userText) return;
         if (isAiProcessing) setInputLockState(false);
         setInputLockState(true);
@@ -2614,6 +5395,7 @@
                 </div>
               </details>
               <div class="cogni-response-body" style="margin-top:10px;">${fullReply}</div>
+              ${buildBotActionsFooterHtml(userText, Date.now())}
             </div>
           </div>
         `);
@@ -2624,14 +5406,25 @@
           const activeDoc = getActiveDoc();
           const intent = AiIntentAnalyzer.parseUserInstruction(userText);
           const trimmedQ = userText.trim().toLowerCase();
-          const isGreeting = /^(hi|hello|hey|greetings|good morning|good afternoon|good evening|howdy|sup|whats up|what's up|how are you|how r u|bye|thanks|thank you)(\s+|$|!|\?)/i.test(trimmedQ);
+          const isGreeting = /^(?:hi+|hello+|hey+|greetings|good morning|good afternoon|good evening|howdy|sup|what'?s up|how are you(?: doing)?|how r u|bye|goodbye|see you|thanks|thank you|thx|ok|okay|cool)[!.\s?]*$/i.test(trimmedQ);
 
-          // Render User Message Bubble
-          chatBody.insertAdjacentHTML('beforeend', `
-          <div class="cogni-msg user">
-            <div class="cogni-msg-bubble">${escapeHTML(userText)}</div>
-          </div>
-        `);
+          // Transition from centered Welcome Hero to Chat Stream and show auto chat name immediately
+          const wHero = document.getElementById('cogniWelcomeHero');
+          if (wHero) wHero.classList.add('hidden');
+          if (chatBody) chatBody.classList.remove('idle-hidden');
+          if (!isCustomChatTitle && conversationHistory.length === 0) {
+            const cleanAuto = String(userText || '').replace(/@[a-z0-9_-]+/gi, '').replace(/\s+/g, ' ').trim() || String(userText || 'Chat');
+            activeChatTitle = cleanAuto.slice(0, 80);
+          }
+          syncChatDetailsUI();
+
+          // Render User Message Bubble with attached tags/files snapshot & double-tap metadata
+          const queryTs = Date.now();
+          const effectiveAttach = turnAttachments || {
+            tabs: Array.isArray(window.cogniAttachedTabs) ? window.cogniAttachedTabs.map(t => ({ ...t })) : [],
+            files: Array.isArray(window.cogniAttachedFiles) ? window.cogniAttachedFiles.map(f => ({ ...f })) : []
+          };
+          chatBody.insertAdjacentHTML('beforeend', buildUserMsgHtml(userText, queryTs, effectiveAttach));
           chatBody.scrollTop = chatBody.scrollHeight;
 
           const botMsgId = 'cogniBotMsg_' + Date.now();
@@ -2652,13 +5445,24 @@
           const streamBodyEl = botMsgEl ? botMsgEl.querySelector('.cogni-stream-body') : null;
           const statusTextEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-text') : null;
 
-          const statusPhrases = ['Investigating query...', 'Analyzing streaming...', 'Running terminal check...', 'Planning DOM execution...', 'DOM control taking over...'];
+          const statusPhrases = intent.isDomCommand
+            ? ['Investigating query...', 'Analyzing streaming...', 'Running terminal check...', 'Planning DOM execution...', 'DOM control taking over...']
+            : ['Thinking...', 'Reading active context...', 'Synthesizing answer...', 'Preparing response...'];
           let phraseIdx = 0;
+          let dynamicStatusHoldUntil = 0;
+
+          function setLiveStatus(text) {
+            if (!statusTextEl || !statusTextEl.isConnected || !text) return;
+            dynamicStatusHoldUntil = Date.now() + 1800;
+            statusTextEl.textContent = text;
+            statusTextEl.style.opacity = '1';
+          }
 
           const statusInterval = setInterval(() => {
-            if (statusTextEl && statusTextEl.isConnected) {
+            if (statusTextEl && statusTextEl.isConnected && Date.now() >= dynamicStatusHoldUntil) {
               statusTextEl.style.opacity = '0';
               setTimeout(() => {
+                if (Date.now() < dynamicStatusHoldUntil) return;
                 phraseIdx = (phraseIdx + 1) % statusPhrases.length;
                 statusTextEl.textContent = statusPhrases[phraseIdx];
                 statusTextEl.style.opacity = '1';
@@ -2678,23 +5482,60 @@
             }
           }, 1000);
 
-          const targetMatch = isGreeting ? null : ElementLocator.find(userText);
+          const mentionRoute = isGreeting ? null : resolveAttachedOrMentionRoute(userText);
+          const cleanLookupText = (intent.targetText || userText).replace(/@[a-z0-9_-]+/gi, ' ').replace(/\s+/g, ' ').trim();
+          let targetMatch = isGreeting ? null : ElementLocator.find(cleanLookupText || userText);
+
+          if (mentionRoute && intent.isDomCommand) {
+            let activeFilename = 'index.html';
+            try { activeFilename = getCleanFilename(getActiveWindow().location.href); } catch (e) { activeFilename = getCleanFilename(window.location.href); }
+            if (getCleanFilename(mentionRoute.page) !== activeFilename) {
+              targetMatch = {
+                element: activeDoc.querySelector(`a[href*="${mentionRoute.page}"]`) || activeDoc.body,
+                label: mentionRoute.label,
+                isNavRedirect: true,
+                targetUrl: mentionRoute.page,
+                targetName: mentionRoute.label,
+                isMatched: true
+              };
+            } else if (!cleanLookupText) {
+              targetMatch = {
+                element: activeDoc.body,
+                label: mentionRoute.label,
+                isNavRedirect: false,
+                isScrollDirective: true,
+                scrollDir: 'top',
+                isMatched: true
+              };
+            }
+          }
+
           const displayLabel = (targetMatch && targetMatch.isMatched) ? targetMatch.label : userText;
           const targetEl = (targetMatch && targetMatch.isMatched) ? targetMatch.element : null;
 
-          const fullReply = generateAiResponse(userText, targetEl);
-          recordConversationTurn(userText, fullReply);
+          const hasSentFiles = !!(effectiveAttach && Array.isArray(effectiveAttach.files) && effectiveAttach.files.length > 0);
+          const hasExplicitNavVerb = /^(?:please\s+)?(?:open|click|navigate|go\s+to|switch\s+to|scroll|close|reset)\b/i.test(userText.trim());
+          const shouldRunDomAction = !isGreeting && !(hasSentFiles && !hasExplicitNavVerb) && intent.isDomCommand && (
+            intent.action === 'scroll' ||
+            intent.action === 'close' ||
+            intent.action === 'reset' ||
+            (targetMatch && targetMatch.isMatched)
+          );
+
+          let fullReply = shouldRunDomAction ? generateAiResponse(userText, targetEl, null, null, effectiveAttach) : '';
+          let domExecPromise = Promise.resolve(targetEl);
+          let resolvedDomTargetEl = targetEl;
 
           let steps = [];
-          const scratchpadId = 'cogniScratchpad_' + Date.now();
+          const respBodyId = 'cogniRespBody_' + Date.now();
 
-          if (isGreeting || !targetMatch || !targetMatch.isMatched) {
-            const initialTreeHtml = `<div class="cogni-response-body">${fullReply}</div>`;
+          if (!shouldRunDomAction) {
+            const initialTreeHtml = `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
 
             steps.push({
               title: "Grounded Query Analyzed",
-              subtext: "Synthesizing answer from document content...",
-              holdMs: 800,
+              subtext: "Synthesizing answer from portfolio intelligence...",
+              holdMs: 350,
               text: initialTreeHtml,
               action: () => {
                 removeLiveSpotlight();
@@ -2706,13 +5547,8 @@
             const searchTarget = (targetEl && targetEl !== activeDoc.body) ? targetEl : (activeDoc.querySelector('main, article, section, body') || activeDoc.body);
             const rect = searchTarget.getBoundingClientRect ? searchTarget.getBoundingClientRect() : { left: 120, top: 240, width: 320, height: 150 };
             const tagName = searchTarget.tagName ? searchTarget.tagName.toLowerCase() : 'element';
-            const nodeId = searchTarget.id || '';
-            const nodeClass = (searchTarget.className || '').toString().split(/\s+/).filter(c => c && !c.startsWith('cogni')).slice(0, 2).join('.');
             const nodeText = (searchTarget.innerText || searchTarget.textContent || displayLabel).trim().replace(/\s+/g, ' ').slice(0, 45);
             const actionUpper = intent.action ? intent.action.toUpperCase() : 'CLICK';
-
-            const modelSelectEl = document.getElementById('cogniActiveModelSelect');
-            const activeModel = modelSelectEl ? modelSelectEl.value : 'antigravity-vision-dom-v2.5';
 
             function getDomPath(el) {
               if (!el || !el.tagName) return 'body';
@@ -2733,56 +5569,6 @@
             }
 
             const domPath = getDomPath(searchTarget);
-            let treeDepth = 1;
-            let pNode = searchTarget;
-            while (pNode && pNode.parentElement) { treeDepth++; pNode = pNode.parentElement; }
-
-            let compStyle = { display: 'block', visibility: 'visible', pointerEvents: 'auto' };
-            try {
-              if (window.getComputedStyle && searchTarget.nodeType === 1) {
-                const cs = window.getComputedStyle(searchTarget);
-                compStyle = {
-                  display: cs.display || 'block',
-                  visibility: cs.visibility || 'visible',
-                  pointerEvents: cs.pointerEvents || 'auto'
-                };
-              }
-            } catch (e) { }
-
-            // Division 1 & 2: Explored DOM & Thinking Process (Solid Modern Cards)
-            const planningTreeHtml =
-              `<div class="cogni-scratchpad-box" id="${scratchpadId}">` +
-              `<div class="cogni-scratchpad-title">⚡ Live DOM Agent Trajectory Checklist</div>` +
-              `<div class="cogni-scratchpad-step step-1 running"><span class="cogni-circle-icon">◯</span> Step 1: Scan & Inspect Document Tree</div>` +
-              `<div class="cogni-scratchpad-step step-2"><span class="cogni-circle-icon">◯</span> Step 2: Vision Grounding & Bounding Box</div>` +
-              `<div class="cogni-scratchpad-step step-3"><span class="cogni-circle-icon">◯</span> Step 3: Dispatch Interaction & Navigate Viewport</div>` +
-              `<div class="cogni-scratchpad-step step-4"><span class="cogni-circle-icon">◯</span> Step 4: Terminal Verification & Content Synthesis</div>` +
-              `</div>` +
-              `<details class="cogni-thought-accordion" open>` +
-              `<summary>` +
-              `<span>Explored active DOM tree <span class="cogni-ag-badge">L1-${treeDepth * 15}</span></span>` +
-              `<span class="cogni-chevron">›</span>` +
-              `</summary>` +
-              `<div class="cogni-thought-content">` +
-              `<div class="cogni-ag-item">Explored active document: <code>${escapeHTML((activeDoc.title || 'Portfolio Main').trim())}</code></div>` +
-              `<div class="cogni-ag-item">Target Selector Path: <code>${escapeHTML(domPath)}</code></div>` +
-              `<div class="cogni-ag-item">Analyzed query intent: "${escapeHTML(userText)}"</div>` +
-              (targetMatch && targetMatch.isSelfCorrected ? `<div class="cogni-ag-item" style="color:#00e676;">⚡ Self-Correcting Trajectory: Auto-focused nearest semantic viewport container</div>` : '') +
-              `<div class="cogni-ag-item">Resolved node: &lt;${tagName}${nodeId ? ' id="' + escapeHTML(nodeId) + '"' : ''}&gt; (Depth: ${treeDepth})</div>` +
-              `</div>` +
-              `</details>` +
-              `<details class="cogni-thought-accordion" open>` +
-              `<summary>` +
-              `<span>Thinking for 1.8s</span>` +
-              `<span class="cogni-chevron">›</span>` +
-              `</summary>` +
-              `<div class="cogni-thought-content">` +
-              `<div class="cogni-ag-item" style="font-weight:600; color:#fff;">Refining Viewport Bounds & Target Interactivity</div>` +
-              `<div class="cogni-ag-item">Target text preview: "${escapeHTML(nodeText)}"</div>` +
-              `<div class="cogni-ag-item">Target rect: { x: ${Math.round(rect.left || 0)}, y: ${Math.round(rect.top || 0)}, w: ${Math.round(rect.width || 0)}, h: ${Math.round(rect.height || 0)} }</div>` +
-              `<div class="cogni-ag-item" style="color: #78a9ff;">⏳ Agent executing action on live DOM screen...</div>` +
-              `</div>` +
-              `</details>`;
 
             const ledger = CogniCardLedger.detect(activeDoc);
             const actionCardId = 'cogniActionCard_' + Date.now();
@@ -2797,13 +5583,10 @@
 
             steps.push({
               stepNum: 1,
-              title: "Planning Antigravity DOM Trajectory...",
+              title: "Planning DOM Trajectory...",
               subtext: "DOM agent takes control of screen...",
-              holdMs: 4500,
-              text: readCardHtml,
-              action: () => {
-                updateScratchpadStep(scratchpadId, 1, 'running');
-              }
+              holdMs: 700,
+              text: readCardHtml
             });
 
             // Stage 2 & 3: SEARCH, CARD LEDGER & THINK Card
@@ -2826,11 +5609,9 @@
               stepNum: 2,
               title: "🔴 Agent is running...",
               subtext: `Inspecting <${tagName}> "${displayLabel.slice(0, 20)}"`,
-              holdMs: 4800,
+              holdMs: 900,
               text: searchThinkCardHtml,
               action: () => {
-                updateScratchpadStep(scratchpadId, 1, 'checked');
-                updateScratchpadStep(scratchpadId, 2, 'running');
                 updateBottomAgentCard("🔴 Agent is running...", `Inspecting <${tagName}> "${displayLabel.slice(0, 20)}"`);
                 applyLiveSpotlight(targetEl);
 
@@ -2856,18 +5637,16 @@
               `<span style="font-size:10.5px; color:#94a3b8; font-family:monospace;">Single-Flight Queue</span>` +
               `</div>` +
               `<div style="margin-top:4px; font-weight:600; color:#fff;">Next: Scroll to section, then dispatch ${actionUpper} to &lt;${tagName}&gt;</div>` +
-              (isStepMode ? `<button type="button" class="cogni-step-release-btn"><span>Next ▶</span> Release Step to DOM</button>` : `<div style="font-size:11px; color:#00e676; margin-top:4px;">⚡ Pacing Controller auto-releasing action to DOM...</div>`) +
+              (isStepMode ? `<button type="button" class="cogni-step-release-btn"><span>Next ▶</span> Release Step to DOM</button>` : `<div style="font-size:11px; color:#00e676; margin-top:4px;">⚡ Auto-dispatching action to live DOM...</div>`) +
               `</div>`;
 
             steps.push({
               stepNum: 3,
               title: "🔴 Agent is running...",
               subtext: `Dispatching ${actionUpper} to <${tagName}>`,
-              holdMs: 5200,
+              holdMs: 1100,
               text: actionCardHtml,
               action: async () => {
-                updateScratchpadStep(scratchpadId, 2, 'checked');
-                updateScratchpadStep(scratchpadId, 3, 'running');
                 updateBottomAgentCard("🔴 Agent is running...", `Dispatching ${actionUpper} to <${tagName}>`);
                 applyLiveSpotlight(targetEl);
 
@@ -2878,69 +5657,121 @@
                   cardEl.className = 'cogni-card-action running';
                 }
 
-                await CogniPacingController.waitPacing('execute_action');
+                domExecPromise = new Promise(async (resolveDom) => {
+                  const guardTimer = setTimeout(() => resolveDom(resolvedDomTargetEl), 1500);
+                  try {
+                    await CogniPacingController.waitPacing('execute_action');
 
-                if (targetMatch.isNavRedirect && targetUrl) {
-                  loadPageInLeftSlide(targetUrl);
-                } else {
-                  executeDomClick(targetEl, userText, intent.action);
-                }
+                    if (targetMatch && targetMatch.isNavRedirect && targetUrl) {
+                      const subQuery = extractSubTargetQuery(userText, targetUrl);
+                      loadPageInLeftSlide(targetUrl, (loadedDoc) => {
+                        setTimeout(() => {
+                          try {
+                            resolvedDomTargetEl = loadedDoc.querySelector('main, article, section') || loadedDoc.body;
+                            if (subQuery) {
+                              if (intent.action === 'scroll' || /\b(down|up|top|bottom)\b/i.test(subQuery)) {
+                                executeDomClick(loadedDoc.body, subQuery, 'scroll');
+                              } else {
+                                const nested = ElementLocator.find(subQuery);
+                                if (nested && nested.isMatched && !nested.isNavRedirect && nested.element) {
+                                  resolvedDomTargetEl = nested.element;
+                                  executeDomClick(nested.element, subQuery, intent.action);
+                                }
+                              }
+                            }
+                          } catch (e) { }
+                          clearTimeout(guardTimer);
+                          resolveDom(resolvedDomTargetEl);
+                        }, 160);
+                      });
+                    } else {
+                      executeDomClick(targetEl, userText, intent.action);
+                      clearTimeout(guardTimer);
+                      setTimeout(() => resolveDom(targetEl), 180);
+                    }
 
-                const diagnosis = CogniClickDiagnoser.diagnose(targetEl);
-                if (cardEl) {
-                  const badge = cardEl.querySelector('.cogni-card-badge');
-                  if (diagnosis.failure) {
-                    if (badge) { badge.className = 'cogni-card-badge failed'; badge.textContent = 'STAGE 7: DIAGNOSIS ERROR'; }
-                    cardEl.className = 'cogni-card-action failed';
-                  } else {
-                    if (badge) { badge.className = 'cogni-card-badge done'; badge.textContent = 'STAGE 7: EXECUTION ACK'; }
-                    cardEl.className = 'cogni-card-action done';
+                    const diagnosis = CogniClickDiagnoser.diagnose(targetEl);
+                    if (cardEl) {
+                      const badge = cardEl.querySelector('.cogni-card-badge');
+                      if (diagnosis.failure && intent.action !== 'scroll' && intent.action !== 'close' && intent.action !== 'reset') {
+                        if (badge) { badge.className = 'cogni-card-badge failed'; badge.textContent = 'STAGE 7: DIAGNOSIS ERROR'; }
+                        cardEl.className = 'cogni-card-action failed';
+                      } else {
+                        if (badge) { badge.className = 'cogni-card-badge done'; badge.textContent = 'STAGE 7: EXECUTION ACK'; }
+                        cardEl.className = 'cogni-card-action done';
+                      }
+                    }
+                  } catch (e) {
+                    clearTimeout(guardTimer);
+                    resolveDom(resolvedDomTargetEl);
                   }
-                }
+                });
               }
             });
 
-            // Stage 8: REPORT EvidenceCard & Final Run Report
+            // Stage 8: REPORT EvidenceCard (inside fold) + Main AI Answer (outside fold, always stays visible!)
             const evidenceHtml =
               `<div class="cogni-card-evidence">` +
               `<div class="cogni-card-badge done">STAGE 8: REPORT & EVIDENCE</div>` +
-              `<div style="font-weight:700; color:#fff;">Grounded Evidence extracted from &lt;${tagName}&gt;</div>` +
+              `<div style="font-weight:700; color:#fff;">DOM operation completed on &lt;${tagName}&gt;</div>` +
               `<button type="button" class="cogni-jump-highlight-btn"><span>🎯 Jump to Highlight Element</span></button>` +
               `<button type="button" class="cogni-jump-highlight-btn" style="margin-left:6px; background:rgba(0,176,255,0.12); border-color:rgba(0,176,255,0.4); color:#00b0ff;" onclick="window.showCogniRunReportModal('${escapeHTML(userText)}', '${escapeHTML(fullReply.replace(/'/g, "\\'"))}', 4, null, CogniLiveMonitor.logs);"><span>📋 View Full Run Report</span></button>` +
-              `</div>` +
-              `<div class="cogni-response-body" style="margin-top:10px;">${fullReply}</div>`;
+              `</div>`;
 
             steps.push({
               stepNum: 4,
               title: "DOM Action Verified",
               subtext: `Action completed on ${displayLabel.slice(0, 20)}`,
-              holdMs: 4200,
+              holdMs: 550,
               text: evidenceHtml,
+              isMainAnswerStep: false,
               action: () => {
-                updateScratchpadStep(scratchpadId, 3, 'checked');
-                updateScratchpadStep(scratchpadId, 4, 'checked');
                 updateBottomAgentCard("DOM Verified", `Action completed successfully!`);
-                try { PinObserver.clearSetOfMarksOverlay(); } catch (e) { }
                 setTimeout(() => {
                   removeLiveSpotlight();
                   hideBottomAgentCard();
-                }, 800);
+                }, 600);
               }
+            });
+
+            steps.push({
+              stepNum: 5,
+              title: "Main Content Ready",
+              subtext: "Presenting answer...",
+              holdMs: 120,
+              isMainAnswerStep: true,
+              prepareText: async () => {
+                let postDomEl = targetEl;
+                try { postDomEl = await domExecPromise; } catch (e) { }
+                if (isTrajectoryAborted) return '';
+                try {
+                  fullReply = await CogniMultiBrain.ask(userText, postDomEl || targetEl, effectiveAttach, setLiveStatus);
+                } catch (e) {
+                  fullReply = generateAiResponse(userText, postDomEl || targetEl, null, null, effectiveAttach);
+                }
+                if (isTrajectoryAborted) return '';
+                recordConversationTurn(userText, fullReply);
+                return `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
+              },
+              text: `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`
             });
           }
 
-          function updateScratchpadStep(spId, stepNum, state) {
-            const spEl = document.getElementById(spId);
-            if (!spEl) return;
-            const stepEl = spEl.querySelector(`.step-${stepNum}`);
-            if (!stepEl) return;
-            stepEl.classList.remove('running', 'checked');
-            stepEl.classList.add(state);
-            const iconEl = stepEl.querySelector('.cogni-circle-icon');
-            if (iconEl) {
-              if (state === 'checked') iconEl.textContent = '☑';
-              else if (state === 'running') iconEl.textContent = '◯';
-            }
+          const execFoldId = 'cogniExecFold_' + Date.now();
+          const execBodyId = 'cogniExecBody_' + Date.now();
+          const mainSlotId = 'cogniMainSlot_' + Date.now();
+          let execFoldInitialized = false;
+          let execAccumulatedHtml = '';
+          let mainAccumulatedHtml = '';
+
+          if (shouldRunDomAction && streamBodyEl) {
+            streamBodyEl.innerHTML =
+              `<details class="cogni-exec-fold" open id="${execFoldId}">` +
+              `<summary><span>⚡ AI Execution Steps</span><span class="cogni-exec-fold-badge">RUNNING</span></summary>` +
+              `<div class="cogni-exec-fold-body" id="${execBodyId}"></div>` +
+              `</details>` +
+              `<div class="cogni-exec-main-slot" id="${mainSlotId}"></div>`;
+            execFoldInitialized = true;
           }
 
           // Sequential Typewriter & Hold Execution Pipeline
@@ -2957,21 +5788,37 @@
               if (statusPillEl) statusPillEl.remove();
               clearTimeout(safetyUnlockTimer);
 
-              // Auto-collapse thinking accordions when completed
+              const finishedAt = Date.now();
+              const elapsedMs = Math.max(50, finishedAt - messageStartTime);
+              const durLabel = elapsedMs >= 1000 ? `${(elapsedMs / 1000).toFixed(1)}s` : `${elapsedMs}ms`;
+
+              // Fold ONLY the executed DOM stages automatically to save space; keep AI given main content 100% open!
               if (botMsgEl) {
+                const execFold = botMsgEl.querySelector('.cogni-exec-fold');
+                if (execFold) {
+                  execFold.removeAttribute('open');
+                  const badgeEl = execFold.querySelector('.cogni-exec-fold-badge');
+                  if (badgeEl) badgeEl.textContent = `✓ Executed · ${durLabel} ▾`;
+                }
                 const accordions = botMsgEl.querySelectorAll('.cogni-thought-accordion, .cogni-terminal-accordion');
                 accordions.forEach(acc => {
                   acc.removeAttribute('open');
                   const chevron = acc.querySelector('.cogni-chevron, .cogni-ag-chevron');
                   if (chevron) chevron.textContent = '▼';
                 });
+
+                const bubbleInner = botMsgEl.querySelector('.cogni-msg-bubble');
+                if (bubbleInner && !bubbleInner.querySelector('.cogni-bot-actions-bar')) {
+                  bubbleInner.insertAdjacentHTML('beforeend', buildBotActionsFooterHtml(userText, finishedAt, elapsedMs));
+                }
+                chatBody.scrollTop = chatBody.scrollHeight;
               }
 
-              setTimeout(() => { setInputLockState(false); }, 300);
+              setTimeout(() => { setInputLockState(false); }, 200);
               setTimeout(() => {
                 removeLiveSpotlight();
                 hideBottomAgentCard();
-              }, 1200);
+              }, 900);
               return;
             }
 
@@ -2991,36 +5838,81 @@
             }
             if (currentStep.action) currentStep.action();
 
-            const textToStream = currentStep.text || '';
-            let charIdx = 0;
+            const startStepStreaming = (resolvedText) => {
+              if (isTrajectoryAborted) return;
+              const textToStream = resolvedText || currentStep.text || '';
+              let charIdx = 0;
 
-            function typeChar() {
-              if (!streamBodyEl) return;
+              function typeChar() {
+                if (!streamBodyEl) return;
+                const targetMount = execFoldInitialized
+                  ? document.getElementById(currentStep.isMainAnswerStep ? mainSlotId : execBodyId)
+                  : streamBodyEl;
+                if (!targetMount) return;
+                const baseAccum = execFoldInitialized
+                  ? (currentStep.isMainAnswerStep ? mainAccumulatedHtml : execAccumulatedHtml)
+                  : accumulatedHtml;
 
-              if (charIdx < textToStream.length) {
-                if (textToStream[charIdx] === '<') {
-                  const closeIdx = textToStream.indexOf('>', charIdx);
-                  if (closeIdx !== -1) charIdx = closeIdx + 1;
-                  else charIdx++;
+                if (charIdx < textToStream.length) {
+                  let chunkSteps = 0;
+                  while (charIdx < textToStream.length && chunkSteps < 4) {
+                    if (textToStream[charIdx] === '<') {
+                      const closeIdx = textToStream.indexOf('>', charIdx);
+                      if (closeIdx !== -1) charIdx = closeIdx + 1;
+                      else charIdx++;
+                      break;
+                    } else {
+                      charIdx++;
+                      chunkSteps++;
+                    }
+                  }
+                  targetMount.innerHTML = baseAccum + textToStream.slice(0, charIdx);
+                  chatBody.scrollTop = chatBody.scrollHeight;
+                  setTimeout(typeChar, 6);
                 } else {
-                  charIdx++;
+                  if (execFoldInitialized) {
+                    if (currentStep.isMainAnswerStep) mainAccumulatedHtml += textToStream;
+                    else execAccumulatedHtml += textToStream;
+                    targetMount.innerHTML = currentStep.isMainAnswerStep ? mainAccumulatedHtml : execAccumulatedHtml;
+                  } else {
+                    accumulatedHtml += textToStream;
+                    targetMount.innerHTML = accumulatedHtml;
+                  }
+                  stepIdx++;
+                  const holdTime = currentStep.holdMs || 900;
+                  setTimeout(runNextTrajectoryStep, holdTime);
                 }
-                streamBodyEl.innerHTML = accumulatedHtml + textToStream.slice(0, charIdx);
-                chatBody.scrollTop = chatBody.scrollHeight;
-                setTimeout(typeChar, 12);
-              } else {
-                accumulatedHtml += textToStream;
-                streamBodyEl.innerHTML = accumulatedHtml;
-                stepIdx++;
-                const holdTime = currentStep.holdMs || 4500;
-                setTimeout(runNextTrajectoryStep, holdTime);
               }
-            }
 
-            typeChar();
+              typeChar();
+            };
+
+            if (typeof currentStep.prepareText === 'function') {
+              currentStep.prepareText()
+                .then((html) => startStepStreaming(html))
+                .catch(() => startStepStreaming(currentStep.text));
+            } else {
+              startStepStreaming(currentStep.text);
+            }
           }
 
-          runNextTrajectoryStep();
+          if (!shouldRunDomAction) {
+            CogniMultiBrain.ask(userText, targetEl, effectiveAttach, setLiveStatus).then((answeredHtml) => {
+              if (isTrajectoryAborted) return;
+              fullReply = answeredHtml;
+              steps[0].text = `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
+              recordConversationTurn(userText, fullReply);
+              runNextTrajectoryStep();
+            }).catch(() => {
+              if (isTrajectoryAborted) return;
+              fullReply = generateAiResponse(userText, targetEl, null, null, effectiveAttach);
+              steps[0].text = `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
+              recordConversationTurn(userText, fullReply);
+              runNextTrajectoryStep();
+            });
+          } else {
+            runNextTrajectoryStep();
+          }
 
         } catch (err) {
           console.error('Ask Cos AI Execution Error:', err);
