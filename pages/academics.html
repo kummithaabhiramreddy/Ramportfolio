@@ -9,7 +9,7 @@
     href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&family=DM+Mono:wght@400;500&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="../vfx-styles.css">
-  <link rel="stylesheet" href="cognisphere-pill.css">
+  <link rel="stylesheet" href="../ai/cognisphere-pill.css">
   <style>
     :root {
       --bg: #09090e;
@@ -1240,6 +1240,7 @@
           semesters: [
             {
               id: 'y2s1', label: 'Semester 1',
+              end: '17 Dec 2026',
               resultsReleased: false,
               certificates: [],
               subjects: [
@@ -1339,6 +1340,13 @@
                 },
                 { code: 'B23MC2101', name: 'English Proficiency', cr: '0.00', kinds: ['language'], units: [null, null, null, null, null] }
               ]
+            },
+            {
+              id: 'y2s2', label: 'Semester 2',
+              start: '21 Dec 2026',
+              resultsReleased: false,
+              certificates: [],
+              subjects: []
             }
           ]
         },
@@ -1429,13 +1437,23 @@
       let html = `<div class="acad-list">`;
       y.semesters.forEach((s, index) => {
         const st = acadSemStatus(s);
+        let subDate = 'Scheduled';
+        if (s.start && s.end) {
+          subDate = `${s.start} — ${s.end}`;
+        } else if (s.end) {
+          subDate = `Completed · ${s.end}`;
+        } else if (s.start) {
+          const sd = new Date(s.start);
+          const wk = !isNaN(sd) ? sd.toLocaleDateString('en-GB', { weekday: 'long' }) : '';
+          subDate = wk ? `Starts ${wk}, ${s.start}` : `Starts ${s.start}`;
+        }
         html += `<div class="acad-item"
       onclick="acadPush('hub',{yearId:'${y.id}',semId:'${s.id}'})"
       ondblclick="acadPush('results',{yearId:'${y.id}',semId:'${s.id}'})">
       <span class="acad-item-num">${String(index + 1).padStart(2, '0')}</span>
       <div class="acad-item-main">
         <div class="acad-item-name">${s.label}</div>
-        <div class="acad-item-sub">${s.start} — ${s.end}</div>
+        <div class="acad-item-sub">${subDate}</div>
       </div>
       <span class="acad-item-badge ${st.pending ? 'pending' : ''}">${st.label}</span>
     </div>`;
@@ -1669,7 +1687,13 @@
       const s = acadFindSem(yearId, semId);
       if (!s) return '';
       if (!s.resultsReleased) {
-        return `<div class="doc-sheet"><div class="doc-pending">📄 Results for ${s.label} have not been released yet.${s.end ? `<br><br>Exams concluded: ${s.end}` : ''}<br><br>${s.hallTicket ? 'The hall ticket is available in the meantime.' : 'This semester is currently ongoing.'}</div></div>`;
+        const st = acadSemStatus(s);
+        const tailMsg = s.hallTicket
+          ? 'The hall ticket is available in the meantime.'
+          : (st.label === 'Upcoming' && s.start
+            ? `Semester starts on ${s.start}.`
+            : (s.end ? `Completed on ${s.end}.` : 'This semester is currently ongoing.'));
+        return `<div class="doc-sheet"><div class="doc-pending">📄 Results for ${s.label} have not been released yet.${s.end ? `<br><br>Concluded: ${s.end}` : ''}<br><br>${tailMsg}</div></div>`;
       }
       if (s.resultImage) {
         return `<img class="doc-cert-image" style="margin-bottom:0;" src="${escapeHtml(s.resultImage)}" alt="${escapeHtml(s.label)} results">`;
@@ -2005,7 +2029,7 @@
     acadReset();
   </script>
   <script src="../vfx-engine.js"></script>
-  <script src="cognisphere-pill.js"></script>
+  <script src="../ai/cognisphere-pill.js"></script>
 </body>
 
 </html>

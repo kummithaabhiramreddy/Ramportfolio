@@ -282,11 +282,20 @@ iframe::-webkit-scrollbar,
   font-size: 13.5px;
   line-height: 1.6;
   word-break: break-word;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   user-select: text !important;
   -webkit-user-select: text !important;
+}
+
+.cogni-response-body {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cogni-response-body,
@@ -303,6 +312,7 @@ iframe::-webkit-scrollbar,
   box-shadow: none !important;
   color: #ececec;
   padding: 4px 0;
+  width: 100%;
 }
 
 .cogni-msg.user .cogni-msg-bubble {

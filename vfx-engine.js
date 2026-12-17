@@ -405,14 +405,10 @@
       const lower = (href || '').toLowerCase();
       if (lower.includes('academics')) {
         return { title: 'Opening Academic Vault', subtitle: 'Fetching Transcripts & Coursework Records...', icon: '🎓' };
-      } else if (lower.includes('certificates')) {
-        return { title: 'Opening Verified Credentials', subtitle: 'Loading Certificates & Verified Documents...', icon: '📜' };
       } else if (lower.includes('index') || lower.endsWith('/') || lower === '' || lower.includes('home')) {
         return { title: 'Returning to Home Base', subtitle: 'Initializing Abhiram Portfolio Ecosystem...', icon: '🏠' };
-      } else if (lower.includes('ai-future') || lower.includes('cogni')) {
+      } else if (lower.includes('cogni')) {
         return { title: 'Connecting AI Neural Hub', subtitle: 'Linking CogniSphere Intelligence Engine...', icon: '⚡' };
-      } else if (lower.includes('settings')) {
-        return { title: 'Opening Workspace Settings', subtitle: 'Configuring Theme & System Preferences...', icon: '⚙️' };
       } else if (lower.includes('resume')) {
         return { title: 'Preparing Professional Resume', subtitle: 'Rendering Curriculum Vitae Details...', icon: '📄' };
       } else if (lower.includes('admins')) {
