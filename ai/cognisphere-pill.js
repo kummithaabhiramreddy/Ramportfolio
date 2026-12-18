@@ -359,6 +359,9 @@
     if (window.innerWidth > 768) {
       document.body.classList.add('cogni-split-mode');
       document.documentElement.classList.add('cogni-split-html');
+    } else {
+      document.body.classList.remove('cogni-split-mode');
+      document.documentElement.classList.remove('cogni-split-html');
     }
     document.body.classList.add('ai-card-open');
 
@@ -1699,6 +1702,9 @@
     if (window.innerWidth > 768) {
       document.body.classList.add('cogni-split-mode');
       document.documentElement.classList.add('cogni-split-html');
+    } else {
+      document.body.classList.remove('cogni-split-mode');
+      document.documentElement.classList.remove('cogni-split-html');
     }
     if (wrap) wrap.classList.add('card-is-open');
     updateSharingContext();
@@ -1754,12 +1760,27 @@
     }
 
     function applyDrawerWidth(w) {
+      if (window.innerWidth <= 768) return;
       const clampedW = Math.max(300, Math.min(w, window.innerWidth - 320));
       document.documentElement.style.setProperty('--cogni-drawer-width', `${clampedW}px`);
       try { localStorage.setItem('cogniDrawerWidth', clampedW); } catch (e) { }
     }
 
-    applyDrawerWidth(getSavedDrawerWidth());
+    if (window.innerWidth > 768) {
+      applyDrawerWidth(getSavedDrawerWidth());
+    }
+
+    window.addEventListener('resize', () => {
+      if (!document.body.classList.contains('ai-card-open')) return;
+      if (window.innerWidth <= 768) {
+        document.body.classList.remove('cogni-split-mode');
+        document.documentElement.classList.remove('cogni-split-html');
+      } else {
+        document.body.classList.add('cogni-split-mode');
+        document.documentElement.classList.add('cogni-split-html');
+        applyDrawerWidth(getSavedDrawerWidth());
+      }
+    });
 
     function onStart(e) {
       if (window.innerWidth <= 768) return;
