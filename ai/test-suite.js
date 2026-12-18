@@ -134,6 +134,26 @@ async function runCoreSuite() {
       pass,
       improvement: 'Tighten follow-up vs topic-switch detector'
     });
+
+    const botHist = [{
+      user: 'What is Python?',
+      bot: '<div>Python uses <strong>indentation</strong> and an <strong>interpreter</strong> with dynamic typing.</div>'
+    }];
+    const d1 = CogniCore.analyzeQuery('what is dynamic typing?', { history: botHist });
+    const d2 = CogniCore.analyzeQuery('i have a doubt in step 2', { history: botHist });
+    const d3 = CogniCore.analyzeQuery('why?', { history: botHist });
+    const d3Sys = CogniCore.buildSystemPrompt({ analysis: d3, query: 'why?', previousTurn: { user: botHist[0].user, botPlain: 'Python uses indentation and an interpreter with dynamic typing.' } });
+    const passDoubts = d1.isFollowUp && !d1.topicChanged && d2.isFollowUp && !d2.topicChanged && d3.isFollowUp && !d3.topicChanged && /Previous Question:\s*What is Python\?/i.test(d3Sys);
+
+    addResult({
+      id: 'CTX-02',
+      category: 'Follow-up doubts',
+      input: '"what is dynamic typing?" | "i have a doubt in step 2" | "why?"',
+      expected: 'Keep prior Q&A context from both previous question and previous answer',
+      actual: `d1(f=${d1.isFollowUp},chg=${d1.topicChanged}) d2(f=${d2.isFollowUp}) d3(f=${d3.isFollowUp},anchored=${/Previous Question/.test(d3Sys)})`,
+      pass: passDoubts,
+      improvement: 'Keep prior answer keywords and short doubt anchoring active'
+    });
   }
 
   // 7. Memory Retrieval, Opt-out & Deletion
@@ -376,6 +396,63 @@ async function runCoreSuite() {
       actual: `${rMem.replace(/<[^>]+>/g, ' ').trim().slice(0, 40)} | ${rNav}`,
       pass,
       improvement: 'Inspect CogniMultiBrain.ask for runtime exceptions or routing leaks'
+    });
+
+    // 16. Creator Biodata Hijack Prevention + Unclear Clarification
+    const bioPrev = [{ user: "tell me about Abhiram's portfolio", botPlain: 'Creator & Developer Biodata: Kummitha Abhiram Reddy full information form' }];
+    const ocrAnalysis = CogniCore.analyzeQuery('ocr full form', { history: bioPrev, activePageFilename: 'index.html' });
+    const clarify1 = CogniCore.analyzeQuery('full form', { history: [{ user: 'hi', botPlain: 'Hi there!' }] });
+    const clarify2 = CogniCore.analyzeQuery('why?', { history: [] });
+
+    // Simulate upstream returning hijacked Creator Biodata when context is attached vs clean answer on raw retry
+    sandbox.fetch = async (_url, opts) => {
+      const b = JSON.parse((opts && opts.body) || '{}');
+      const isBiodataTrap = !opts || /Abhiram|Style & Accuracy|Previous/i.test(String(b.query || ''));
+      const sseText = isBiodataTrap
+        ? '### Creator & Developer Biodata\n* Name: Kummitha Abhiram Reddy\n* Register Number: 25B91A1292'
+        : '**OCR** stands for **Optical Character Recognition**.';
+      return { ok: true, text: async () => `data: ${JSON.stringify({ text: sseText })}\n\ndata: {"type":"complete"}\n` };
+    };
+    sandbox.conversationHistory.push(...bioPrev);
+    const rOcr = await sandbox.__CMB.ask('ocr full form', null, null, null);
+    sandbox.conversationHistory.length = 0;
+    const rClarify = await sandbox.__CMB.ask('why?', null, null, null);
+    const hijackPass =
+      ocrAnalysis.topicChanged &&
+      !ocrAnalysis.isPortfolioRelevant &&
+      !ocrAnalysis.isAskingAboutCreator &&
+      clarify1.needsClarification &&
+      clarify2.needsClarification &&
+      /Optical Character Recognition/i.test(rOcr) &&
+      !/Creator & Developer Biodata|25B91A1292/i.test(rOcr) &&
+      /topic, concept, or line of code/i.test(rClarify);
+
+    addResult({
+      id: 'HIJACK-01',
+      category: 'Biodata hijack & clarification',
+      input: '"ocr full form" after bio turn | "why?" with no prior subject',
+      expected: 'Block Creator Biodata hijack via clean retry and ask 1 clarifying question on unclear turn',
+      actual: `${rOcr.replace(/<[^>]+>/g, ' ').trim().slice(0, 52)} | clarify=${clarify1.needsClarification && clarify2.needsClarification}`,
+      pass: hijackPass,
+      improvement: 'Inspect biodata hijack filter or unclear query clarification detector'
+    });
+
+    // 17. Code Sample Output placement immediately below code card
+    const disorderedMd = 'Here is a Python program:\n\n```python\nprint("Hello, World!")\n```\n\n### How it works\n- Calls the built-in print function to display text.\n- Runs from top to bottom.\n\n### Sample Output\n```output\nHello, World!\n```\n\n### Next steps\nTry printing your own name.';
+    const reorderedMd = CogniCore.placeOutputAfterCode(disorderedMd);
+    const idxPy = reorderedMd.indexOf('```python');
+    const idxOut = reorderedMd.indexOf('### Sample Output');
+    const idxHow = reorderedMd.indexOf('### How it works');
+    const outPass = idxPy >= 0 && idxOut > idxPy && idxOut < idxHow && reorderedMd.includes('Try printing your own name.');
+
+    addResult({
+      id: 'OUT-01',
+      category: 'Code output ordering',
+      input: 'Python code followed by How it works followed by trailing Sample Output',
+      expected: 'Move Sample Output immediately below code block before explanation',
+      actual: `py=${idxPy}, out=${idxOut}, how=${idxHow}`,
+      pass: outPass,
+      improvement: 'Adjust placeOutputAfterCode regex'
     });
   }
 }

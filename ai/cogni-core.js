@@ -406,11 +406,19 @@
       'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'about', 'from', 'by',
       'me', 'my', 'your', 'this', 'that', 'these', 'those', 'it', 'please', 'tell', 'give',
       'explain', 'describe', 'show', 'write', 'create', 'make', 'find', 'list', 'summarize',
-      'simple', 'words', 'english', 'example', 'answer', 'mark', 'marks', 'again', 'continue'
+      'simple', 'words', 'english', 'example', 'answer', 'mark', 'marks', 'again', 'continue',
+      'full', 'form', 'fullform', 'mean', 'means', 'meaning', 'name', 'define', 'definition',
+      'details', 'detail', 'info', 'information', 'system', 'work', 'working', 'concept',
+      'type', 'types', 'term', 'terms', 'topic', 'part', 'parts', 'point', 'points',
+      'step', 'steps', 'thing', 'things', 'need', 'needed', 'want', 'use', 'used', 'using'
     ]);
     return normalizeForIntent(text)
       .split(/[^a-z0-9]+/)
       .filter(t => t.length >= 2 && !stop.has(t));
+  }
+
+  function isAskingAboutCreatorOrBiodata(query) {
+    return /\b(abhiram|kummitha|creator|developer|who created|who built|who made|made you|built you|created you|author|owner|biodata|register number|roll number|ht no|25b91a1292)\b/i.test(String(query || ''));
   }
 
   function analyzeQuery(query, options = {}) {
@@ -526,15 +534,44 @@
 
     const mathOrDate = evaluateMathOrDate(cleanNoMentions);
 
-    // 5. Follow-up & topic switch detection
-    const isFollowUpPhrase = /^(?:explain again|simplify|simpler|make it simpler|shorter|continue|go on|more details?|tell me more|elaborate|what about|and what|change (?:this|that)|modify (?:this|that)|fix (?:this|that)|run that|give (?:me )?(?:an )?example|code for that|as discussed)\b/i.test(cleanNoMentions) ||
-      /\b(my project|that code|that topic|above code|previous answer|explain again|as discussed earlier)\b/i.test(cleanNoMentions);
+    const substantiveHist = history.filter(h => {
+      const u = normalizeForIntent(String((h && h.user) || ''));
+      return u && !GREETING_RE.test(u);
+    });
+    const hasSubstantiveHistory = substantiveHist.length > 0;
+
+    // 5. Follow-up, doubt & topic-switch detection (checks BOTH previous user questions and previous AI answers!)
+    const isFollowUpPhrase = /^(?:explain(?: again| that| this| it)?|simplify|simpler|make it simpler|shorter|continue|go on|more details?|tell me more|elaborate|clarify|rephrase|why\??|how\??|meaning\??|what about|and what|what if|change (?:this|that)|modify (?:this|that)|fix (?:this|that)|run that|give (?:me )?(?:another |an )?example|code for that|as discussed)\b/i.test(cleanNoMentions) ||
+      /\b(doubt|clarify|did not understand|didn'?t understand|don'?t understand|not clear|confused|what do you mean|mean by|why did you|why do we|why so|how so|how does (?:it|that|this) work|step\s*\d+|point\s*\d+|part\s*\d+|line\s*\d+|that line|this line|that step|this step|that part|that concept|my project|that code|this code|that topic|above code|above answer|previous answer|previous question|explain again|as discussed earlier|about that|from that|based on that)\b/i.test(cleanNoMentions);
+
+    const wordsCount = cleanNoMentions.split(/\s+/).filter(Boolean).length;
+    const isShortDependent = hasSubstantiveHistory && wordsCount <= 4 && !urls.length && !needsWebResearch && !isComparison &&
+      (wordsCount <= 2 || /\b(?:it|that|this|they|them|why|how|which|mean|meaning|more|step|point|part|line|example|again|simpler|short)\b/i.test(cleanNoMentions));
 
     const keywords = extractTopicKeywords(cleanNoMentions);
-    const prevUser = history.length ? String(history[history.length - 1].user || '') : '';
-    const prevKeywords = extractTopicKeywords(prevUser);
+    const stripHistText = (htmlStr) => String(htmlStr || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const prevSlice = substantiveHist.slice(-2);
+    const prevTextPool = prevSlice
+      .map(h => `${h && h.user ? h.user : ''} ${h && (h.botPlain || h.bot) ? stripHistText(h.botPlain || h.bot).slice(0, 900) : ''}`)
+      .join(' ');
+    const prevKeywords = extractTopicKeywords(prevTextPool);
     const overlapCount = keywords.filter(k => prevKeywords.includes(k)).length;
-    const topicChanged = history.length > 0 && !isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0;
+    const isNewExplicitTopic = !isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0 && !/\b(?:it|that|this|they|them)\b/i.test(cleanNoMentions);
+    const topicChanged = hasSubstantiveHistory && (isNewExplicitTopic || (!isFollowUpPhrase && !isShortDependent && keywords.length >= 1 && overlapCount === 0));
+    const isFollowUp = Boolean(hasSubstantiveHistory && (isFollowUpPhrase || (!topicChanged && (overlapCount > 0 || isShortDependent))));
+
+    // 5b. Unclear / Underspecified question check -> ask 1 helpful clarification question instead of guessing
+    let needsClarification = false;
+    let clarificationPrompt = '';
+    if (!hasFiles && !hasTabs && !isMemoryCommand && !isDomCommand && !mathOrDate && !urls.length) {
+      if (/\bfull\s*form\b/i.test(cleanNoMentions) && keywords.length === 0 && !hasSubstantiveHistory) {
+        needsClarification = true;
+        clarificationPrompt = 'Which term or acronym would you like the full form of? For example, try **"OCR full form"** or **"HTTP full form"**.';
+      } else if (!hasSubstantiveHistory && (isFollowUpPhrase || (keywords.length === 0 && wordsCount <= 4))) {
+        needsClarification = true;
+        clarificationPrompt = 'I want to make sure I understand your question cleanly — could you mention which topic, concept, or line of code you want me to explain?';
+      }
+    }
 
     // 6. Portfolio relevance check (prevents GramaSeva / portfolio trivia from polluting general or research questions!)
     const activeFile = String(options.activePageFilename || 'index.html').toLowerCase();
@@ -543,7 +580,9 @@
 
     // Notice: if user asks "What is Python?" or "Which day is HackOverflow conducted?" while index.html is open,
     // mentionsPortfolioEntity is FALSE even though "Python" or "SRKR" might appear in index.html HTML!
+    const lastHist = history.length ? history[history.length - 1] : null;
     const isPortfolioRelevant = isDomCommand || hasTabs || mentionsPortfolioEntity ||
+      (isFollowUp && !topicChanged && Boolean(lastHist && lastHist.wasPortfolioRelevant)) ||
       (!['index.html', ''].includes(activeFile) && /\b(this|page|marks|subject|subjects|project|team)\b/i.test(cleanNoMentions));
 
     let intentType = 'general_qa';
@@ -576,8 +615,12 @@
       examMarks,
       asksForVersion,
       needsWebResearch,
-      isFollowUp: isFollowUpPhrase,
+      isFollowUp,
+      isExplicitFollowUp: isFollowUpPhrase,
       topicChanged,
+      needsClarification,
+      clarificationPrompt,
+      isAskingAboutCreator: isAskingAboutCreatorOrBiodata(raw),
       isPortfolioRelevant,
       urls,
       keywords,
@@ -814,13 +857,13 @@
     ];
 
     if (analysis.isCode) {
-      rules.push('Programming guidance: Provide complete runnable code, explain simply how it works, list dependencies/install steps, explain where to put files and how to run, and include sample input/output. Never invent non-existent APIs.');
+      rules.push('Programming guidance: Provide complete runnable code, and ALWAYS put the Sample Output immediately right below the code block (in a ```output fenced block) BEFORE explaining how the code works, dependencies, or steps. Never place Sample Output at the end after explanations. Never invent non-existent APIs.');
     }
     if (analysis.isEducational) {
       if (analysis.examMarks === 2) {
         rules.push('Exam style (2-mark): Give a crisp definition + 2-3 clear key points + 1 brief example in 4-6 short lines total.');
       } else if (analysis.examMarks === 5 || analysis.examMarks === 10) {
-        rules.push(`Exam style (${analysis.examMarks}-mark): Structure with Definition, Key Points, Example/Program + Output (or text diagram), and a short summary in student-friendly language.`);
+        rules.push(`Exam style (${analysis.examMarks}-mark): Structure with Definition, Key Points, Example/Program followed IMMEDIATELY by its Sample Output block before explanations, and a short summary in student-friendly language.`);
       } else {
         rules.push('Student mode: Teach for understanding using Definition, Key Points, and a simple example without unnecessary complexity.');
       }
@@ -835,7 +878,12 @@
       rules.push('Current info & research: Prefer official docs/announcements. Distinguish stable vs beta/preview releases, state verification date and source links, verify weekday names carefully if a date is given, and never claim to have visited an inaccessible URL.');
     }
     if (analysis.isFollowUp) {
-      rules.push('Follow-up context: Build directly on the immediately preceding conversation turn. If asked to explain again or simplify, use simpler words and a fresh example rather than repeating the old wording.');
+      rules.push('Follow-up & doubt resolution: The user is asking a doubt or continuation about the immediately preceding conversation turn. Answer specifically using that previous question and answer. If asked to simplify or explain again, use simpler beginner language and a fresh concrete example rather than repeating the old text verbatim.');
+      if (options.previousTurn && options.previousTurn.user) {
+        const prevU = String(options.previousTurn.user || '').slice(0, 300);
+        const prevA = String(options.previousTurn.botPlain || '').slice(0, 900);
+        rules.push(`Immediately preceding turn for doubt resolution:\n- Previous Question: ${prevU}${prevA ? `\n- Previous Answer Summary: ${prevA}` : ''}`);
+      }
     }
     if (memoryItems.length) {
       rules.push('Remembered user context (distinguish clearly from newly verified facts):\n' + memoryItems.join('\n'));
@@ -847,10 +895,50 @@
     return rules.join('\n\n');
   }
 
+  function placeOutputAfterCode(rawText) {
+    const src = String(rawText || '');
+    const codeRe = /```([a-zA-Z0-9_+#.-]+)?\n[\s\S]*?```/g;
+    let codeMatch = null;
+    let m;
+    while ((m = codeRe.exec(src)) !== null) {
+      const lang = String(m[1] || '').toLowerCase();
+      if (!/^(?:output|stdout|console|terminal|result)$/.test(lang)) {
+        codeMatch = { start: m.index, end: codeRe.lastIndex };
+        break;
+      }
+    }
+    if (!codeMatch) return src;
+
+    const beforeAndCode = src.slice(0, codeMatch.end);
+    const afterCode = src.slice(codeMatch.end);
+    const outRe = /(?:^|\n)((?:#{1,4}\s*(?:Sample|Example|Expected)?\s*Output\b[^\n]*|\*\*(?:Sample|Example|Expected)?\s*Output:?\*\*:?)\s*\n+(?:```[\s\S]*?```|(?:[^\n#`]+\n?){1,4}))(?=\n|$)/i;
+    const outMatch = afterCode.match(outRe);
+    if (!outMatch) return src;
+
+    const between = afterCode.slice(0, outMatch.index).trim();
+    // Already immediately below the code block -> leave untouched
+    if (!between || between.length < 30) return src;
+
+    const outSection = outMatch[1].trim();
+    const withoutOut = (afterCode.slice(0, outMatch.index) + '\n' + afterCode.slice(outMatch.index + outMatch[0].length))
+      .replace(/\n{3,}/g, '\n\n')
+      .trimStart();
+
+    return `${beforeAndCode}\n\n${outSection}\n\n${withoutOut}`.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   function evaluateResponse(rawResponse, meta = {}) {
     let text = scrubExternalIdentity(rawResponse);
     const analysis = meta.analysis || {};
     const improvements = [];
+
+    if (text.includes('```')) {
+      const reordered = placeOutputAfterCode(text);
+      if (reordered !== text) {
+        text = reordered;
+        improvements.push('placed_output_below_code');
+      }
+    }
 
     // 1. Redact any leaked credentials/tokens
     const red = redactSecrets(text);
@@ -942,6 +1030,8 @@
     analyzeQuery,
     createMemoryManager,
     buildSystemPrompt,
-    evaluateResponse
+    placeOutputAfterCode,
+    evaluateResponse,
+    isAskingAboutCreatorOrBiodata
   };
 }));

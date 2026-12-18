@@ -3730,3 +3730,112 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
   font-size: 11px;
   margin-top: 2px;
 }
+
+/* ==================== CODE CARDS (MATCHING CHATBOX FIXED THEME) ==================== */
+.cogni-code-card {
+  margin: 8px 0;
+  background: rgba(27, 29, 35, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.cogni-code-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #121722;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cogni-code-card-lang {
+  display: inline-flex;
+  align-items: center;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #9aa0a6;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.cogni-code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cogni-code-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.cogni-code-copy-btn.copied {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.cogni-code-body-wrap {
+  display: flex;
+  align-items: stretch;
+  background: rgba(27, 29, 35, 0.96);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.cogni-code-gutter {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  padding: 10px 9px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  color: #6b7280;
+  text-align: right;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+  flex-shrink: 0;
+  min-width: 24px;
+  box-sizing: border-box;
+}
+
+.cogni-code-card-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  background: rgba(27, 29, 35, 0.96) !important;
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-family: 'DM Mono', monospace !important;
+  font-size: 12px !important;
+  line-height: 1.6 !important;
+  color: #e6edf3 !important;
+  white-space: pre !important;
+}
+
+.cogni-code-card-pre code {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  color: inherit !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+}

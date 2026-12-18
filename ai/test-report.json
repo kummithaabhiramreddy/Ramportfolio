@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-17T16:54:37.173Z",
-  "liveMode": true,
+  "generatedAt": "2026-12-18T04:30:47.482Z",
+  "liveMode": false,
   "passed": 18,
   "failed": 0,
   "total": 18,
@@ -56,6 +56,15 @@
       "userInput": "explain again simply -> topic switch to HackOverflow",
       "expectedBehavior": "Retain context on \"explain again\" and drop stale context on new unrelated topic",
       "actualResponse": "f1(follow=true,chg=false), f2(follow=false,chg=true,port=false)",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "CTX-02",
+      "category": "Follow-up doubts",
+      "userInput": "\"what is dynamic typing?\" | \"i have a doubt in step 2\" | \"why?\"",
+      "expectedBehavior": "Keep prior Q&A context from both previous question and previous answer",
+      "actualResponse": "d1(f=true,chg=false) d2(f=true) d3(f=true,anchored=true)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -118,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.05ms avg/turn (5.0ms for 100 runs)",
+      "actualResponse": "0.059ms avg/turn (5.9ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -141,29 +150,20 @@
       "improvementRequired": "None"
     },
     {
-      "testId": "LIVE-01",
-      "category": "Live General",
-      "userInput": "What is Python? Explain in simple beginner-friendly English ",
-      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[2195ms, http=200, score=10/10] **Python in a nutshell** Python is a high‑level programming language that lets you write instructions for a ",
+      "testId": "HIJACK-01",
+      "category": "Biodata hijack & clarification",
+      "userInput": "\"ocr full form\" after bio turn | \"why?\" with no prior subject",
+      "expectedBehavior": "Block Creator Biodata hijack via clean retry and ask 1 clarifying question on unclear turn",
+      "actualResponse": "OCR stands for Optical Character Recognition . | clarify=true",
       "status": "PASS",
       "improvementRequired": "None"
     },
     {
-      "testId": "LIVE-02",
-      "category": "Live Educational",
-      "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
-      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1392ms, http=200, score=10/10] **Normalization** is the process of organizing a database’s tables to reduce duplicate data and ensure logic",
-      "status": "PASS",
-      "improvementRequired": "None"
-    },
-    {
-      "testId": "LIVE-03",
-      "category": "Live Current/Date",
-      "userInput": "Which day is HackOverflow conducted? Mention verified status",
-      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[2462ms, http=200, score=10/10] **HackOverflow is held on a Saturday** (the hackathon usually starts on Saturday and runs through Sunday). -",
+      "testId": "OUT-01",
+      "category": "Code output ordering",
+      "userInput": "Python code followed by How it works followed by trailing Sample Output",
+      "expectedBehavior": "Move Sample Output immediately below code block before explanation",
+      "actualResponse": "py=27, out=65, how=112",
       "status": "PASS",
       "improvementRequired": "None"
     }
