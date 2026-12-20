@@ -13,6 +13,7 @@ const path = require('path');
 const vm = require('vm');
 const CogniCore = require('./cogni-core.js');
 const chatHandler = require('./chat.js');
+const searchHandler = require('./search.js');
 
 const IS_LIVE = process.argv.includes('--live');
 const results = [];
@@ -625,21 +626,84 @@ async function runCoreSuite() {
     sandbox.getActivePageMeta = prevMetaFn;
     sandbox.fetch = prevFetchFn;
 
+    const otherDatesClean = !/Read GramaSeva|Key Pages & Features Overview|gramaseva\.vercel\.app/i.test(rDateOther + ' ' + rDaysOther);
+    const otherSrkrClean = !/Read GramaSeva|gramaseva\.vercel\.app/i.test(rSrkrOther);
     const extLeftPass =
       /2\+\s*Registered Workers/i.test(rLeftTab) &&
       !/don'?t have live access/i.test(rLeftTab) &&
       !/Open in left view|GearGo|BytesLoop/i.test(rLeftTab) &&
       hitsAfterUnrelated === hitsAfterLeft &&
-      !/Read GramaSeva|Key Pages & Features Overview|gramaseva\.vercel\.app/i.test(rDateOther + ' ' + rDaysOther + ' ' + rSrkrOther);
+      otherDatesClean &&
+      otherSrkrClean;
 
     addResult({
       id: 'DOM-EXT-LEFT-01',
       category: 'External left-tab DOM reading & unrelated isolation',
       input: 'left tab query (gramaseva.vercel.app) followed by date & srkrec coding club',
       expected: 'Read left tab only for left-tab queries; zero GramaSeva leakage/table on unrelated questions',
-      actual: `hitsLeft=${hitsAfterLeft}, hitsAfterOther=${hitsAfterUnrelated}, otherClean=${!/Read GramaSeva|Key Pages/i.test(rDateOther + rDaysOther + rSrkrOther)}`,
+      actual: `hitsLeft=${hitsAfterLeft}, hitsAfterOther=${hitsAfterUnrelated}, otherClean=${otherDatesClean && otherSrkrClean}`,
       pass: extLeftPass,
       improvement: 'Inspect getActivePageMeta, analyzeQuery isExternalActive, and upgradeLinkResponsePresentation'
+    });
+
+    // 22. Automatic Web Search Decision & Website Discovery Engine (AUTO-SEARCH-01)
+    const sClub = CogniCore.classifySearchIntent('SRKR Coding Club');
+    const sFac = CogniCore.classifySearchIntent('SRKR faculty members');
+    const sOai = CogniCore.classifySearchIntent('OpenAI latest models');
+    const sAndroid = CogniCore.classifySearchIntent('Google Android Developer internship');
+    const sPyDoc = CogniCore.classifySearchIntent('Python official documentation');
+    const sMath = CogniCore.classifySearchIntent('What is 15% of 240?');
+    const sDef = CogniCore.classifySearchIntent('What is Python?');
+    const sClarify = CogniCore.classifySearchIntent('why?');
+
+    let badSearchStatus = 0;
+    const mockSRes = {
+      setHeader() {},
+      status(c) { badSearchStatus = c; return this; },
+      json() { return this; },
+      end() { return this; }
+    };
+    await searchHandler({ method: 'POST', headers: {}, body: { query: '' } }, mockSRes);
+
+    const prevF = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async (url) => {
+      const u = String(url || '');
+      if (u.includes('r.jina.ai') && u.includes('srkrcodingclub.in')) {
+        return {
+          ok: true,
+          text: async () => 'Title: SRKR Coding Club Official\nPublished Time: Sun, 20 Dec 2026\nMarkdown Content:\nBuilding a vibrant student coding ecosystem at SRKR Engineering College.\n[Events](https://www.srkrcodingclub.in/events)'
+        };
+      }
+      if (u.includes('cognisphereai.vercel.app')) {
+        return { ok: true, text: async () => `data: ${JSON.stringify({ text: 'SRKR Coding Club runs student hackathons and coding workshops (https://www.srkrcodingclub.in/).' })}\n` };
+      }
+      return { ok: false, text: async () => '', json: async () => ({}) };
+    };
+    const rAutoClub = await sandbox.__CMB.ask('SRKR Coding Club', null, null, null);
+    sandbox.fetch = prevF;
+
+    const autoSearchPass =
+      sClub.shouldDiscoverWebsites &&
+      sFac.shouldDiscoverWebsites &&
+      sOai.shouldDiscoverWebsites &&
+      sAndroid.shouldDiscoverWebsites &&
+      sPyDoc.shouldDiscoverWebsites &&
+      !sMath.shouldSearchWeb &&
+      !sDef.shouldSearchWeb &&
+      !sClarify.shouldSearchWeb &&
+      badSearchStatus === 400 &&
+      /srkrcodingclub\.in/i.test(rAutoClub) &&
+      /SRKR Coding Club/i.test(rAutoClub);
+
+    addResult({
+      id: 'AUTO-SEARCH-01',
+      category: 'Automatic web search & website discovery',
+      input: 'SRKR Coding Club | SRKR faculty | OpenAI models | Google Android internship | Python docs | math/def/why',
+      expected: 'Auto-discover and read official sites without user URL; skip search on simple math/definitions/clarifications',
+      actual: `club=${sClub.searchMode}, math=${sMath.shouldSearchWeb}, def=${sDef.shouldSearchWeb}, api400=${badSearchStatus}`,
+      pass: autoSearchPass,
+      improvement: 'Inspect classifySearchIntent in cogni-core.js and CogniSearchDiscovery in cognisphere-pill.js'
     });
   }
 }

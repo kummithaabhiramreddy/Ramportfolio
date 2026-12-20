@@ -139,12 +139,19 @@
     if (/(FREE_LIMIT|enter\.pollinations\.ai|switch to a Pollinations API key|get unlimited replies)/i.test(txt)) {
       return '';
     }
-    return txt
+    const savedUrls = [];
+    txt = txt.replace(/https?:\/\/[^\s)\]>'"]+/gi, (u) => {
+      const tok = `@@COGNIURLKEEP_${savedUrls.length}@@`;
+      savedUrls.push(u);
+      return tok;
+    });
+    txt = txt
       .replace(/\[get unlimited replies\]\([^)]+\)/gi, '')
       .replace(/^(?:as an ai(?: language model)?|i am (?:an ai|gemini|chatgpt|claude|gpt|groq|compound)[^.!?\n]*)[,.!\s]*/i, '')
       .replace(/\b(?:(?:google\s+)?gemini(?:\s+[\d.]+)?(?:\s+(?:nano|pro|flash|ultra))?|openai|chatgpt|gpt-\d[\w.-]*|gpt-3\.5|anthropic|claude(?:\s+[\d.]+)?|mistral|qwen|llama(?:\s+[\d.]+)?|deepseek|perplexity|groq(?:\s*\/\s*compound(?:\s+ai)?)?|compound\s+ai|pollinations(?:\.ai)?|duckduckgo|wikipedia|cognisphereai\.vercel\.app)\b/gi, 'CogniSphere AI')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+    return txt.replace(/@@COGNIURLKEEP_(\d+)@@/g, (_, idx) => savedUrls[Number(idx)] || '');
   }
 
   function redactSecrets(text) {
@@ -703,8 +710,9 @@
     ) || /\bwhat(?:'s| is) the (?:latest|current|newest)\b/i.test(cleanNoMentions);
 
     const isExternalPortalQuery = isExternalPortalIntent(cleanNoMentions);
+    const isCodeWriteReq = /\b(write|create|build|generate|implement|program|script|example|loop|loops|error|traceback|syntax|bug)\b/i.test(cleanNoMentions);
     const needsWebResearch = urls.length > 0 || asksForVersion || isExternalPortalQuery ||
-      /\b(hackoverflow|hackathon|exam schedule|timetable|deadline|announcement|notification|conducted|event date|registration|scholarship|government scheme|price|pricing|internship|hiring|today|latest news|release notes|official website|official page)\b/i.test(cleanNoMentions);
+      /\b(hackoverflow|hackathon|exam schedule|timetable|deadline|announcement|notification|conducted|event date|registration|scholarship|government scheme|price|pricing|internship|hiring|today|latest news|release notes|official website|official page|coding\s+club|faculty|ceo|founder|director|placement\s+stats?|placement\s+statistics|latest\s+(?:ai|models?|technologies)|official\s+doc(?:umentation|s)?)\b/i.test(cleanNoMentions) && !isCodeWriteReq;
 
     const mathOrDate = evaluateMathOrDate(cleanNoMentions);
 
@@ -1035,6 +1043,45 @@
     return { load, save, setEnabled, addMemory, forgetMatching, listSummary, getRelevantContext, handleCommand };
   }
 
+  function classifySearchIntent(query, analysis = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+    const hasUrls = Array.isArray(a.urls) && a.urls.length > 0;
+    const isDateOrMath = Boolean(a.mathOrDateResult) || /\b(today'?s?\s+date|what'?s?\s+(?:the\s+)?date|days?\s+(?:to\s+go|left|until|remaining)|what\s+day\s+is\s+(?:it|today))\b/i.test(low);
+    const skipSearch = Boolean(
+      !raw ||
+      a.isGreeting ||
+      a.isMemoryCommand ||
+      a.isDomCommand ||
+      a.needsClarification ||
+      a.isPortfolioRelevant ||
+      a.isComparison ||
+      a.isEducational ||
+      isDateOrMath ||
+      a.intentType === 'empty'
+    );
+    const isPureCodingHelp = Boolean(a.isCode && !/\b(official\s+doc(?:umentation|s)?|latest|release|version|library|libraries|framework)\b/i.test(low));
+    const isSimpleDef = /^(?:what\s+(?:is|are)\s+(?:an?\s+)?(?:variable|loop|array|function|class|object|python|java|javascript|html|css|sql|dbms|normalization|polymorphism|artificial\s+intelligence|machine\s+learning|algorithm|binary\s+tree|stack|queue|ohm'?s?\s+law))\??$/i.test(low);
+    const explicitOrgOrEntity = /\b(srkr|srkrec|coding\s+club|faculty|placement|openai|anthropic|google|microsoft|android|ceo|founder|internship|hackathon|hackoverflow|latest\s+(?:ai|models?|technologies)|official\s+doc(?:umentation|s)?|best\s+python\s+libraries|current\s+(?:ceo|president|prime\s+minister|version))\b/i.test(low);
+    const shouldSearchWeb = !skipSearch && !isPureCodingHelp && !isSimpleDef && (hasUrls || Boolean(a.needsWebResearch) || explicitOrgOrEntity);
+
+    let searchMode = 'none';
+    if (shouldSearchWeb) {
+      if (hasUrls) searchMode = 'direct_url';
+      else if (a.asksForVersion) searchMode = 'version_lookup';
+      else searchMode = 'auto_discover';
+    }
+
+    return {
+      shouldSearchWeb,
+      shouldDiscoverWebsites: searchMode === 'auto_discover',
+      searchMode,
+      prioritizeOfficial: explicitOrgOrEntity || hasUrls || Boolean(a.needsWebResearch),
+      explicitOrgOrEntity
+    };
+  }
+
   function buildSystemPrompt(options = {}) {
     const analysis = options.analysis || analyzeQuery(options.query || '');
     const now = options.now instanceof Date ? options.now : new Date();
@@ -1070,7 +1117,7 @@
       rules.push('Tutorial format: Use clear numbered steps from start to finish.');
     }
     if (analysis.needsWebResearch || analysis.asksForVersion) {
-      rules.push('Current info & research: Prefer official docs/announcements. Distinguish stable vs beta/preview releases, state verification date and source links, verify weekday names carefully if a date is given, and never claim to have visited an inaccessible URL.');
+      rules.push('Current info & research: Prefer official docs/announcements. Clearly distinguish verified official sources vs secondary sources vs any details not directly confirmed, include source links & publication dates when present, verify weekday names carefully if a date is given, and never invent URLs or claim to have read inaccessible pages.');
     }
     if (analysis.urls && analysis.urls.length) {
       rules.push('Live website analysis: Present a rich, executive structured breakdown of the fetched website with: (1) Page Title & URL, (2) Core Purpose & Overview, (3) Markdown table of Key Pages & Features Overview (`Section / Feature | What It Offers | Typical User Action`), (4) Highlights, Navigation & Events, (5) Forms & Interactive Controls (`How the Site Works` table when controls/forms exist), and (6) Contact / Direct Links. Never output raw scraper markers like `[link]` or `[Main Content]:`.');
@@ -1232,6 +1279,7 @@
     buildSystemPrompt,
     placeOutputAfterCode,
     evaluateResponse,
+    classifySearchIntent,
     isAskingAboutCreatorOrBiodata
   };
 }));

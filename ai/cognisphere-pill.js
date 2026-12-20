@@ -4563,19 +4563,33 @@
         if (codeCopyBtn) {
           e.stopPropagation();
           const card = codeCopyBtn.closest('.cogni-code-card');
+          const rawTa = card ? card.querySelector('.cogni-code-raw-src') : null;
           const codeEl = card ? card.querySelector('.cogni-code-card-pre code') : null;
-          const rawCode = codeEl ? (codeEl.textContent || '') : '';
+          const rawCode = rawTa ? (rawTa.value || rawTa.textContent || '') : (codeEl ? (codeEl.textContent || '') : '');
           if (rawCode) {
             copyTextCleanly(rawCode).then(() => {
               codeCopyBtn.classList.add('copied');
-              codeCopyBtn.innerHTML = '<span>✓ Copied</span>';
+              codeCopyBtn.innerHTML = '<span>✓</span>';
               showCogniToast('Code copied');
               setTimeout(() => {
                 codeCopyBtn.classList.remove('copied');
-                codeCopyBtn.innerHTML = `${COGNI_ICONS.copy}<span>Copy</span>`;
+                codeCopyBtn.innerHTML = `${COGNI_ICONS.copy}`;
               }, 1500);
             });
           }
+          return;
+        }
+
+        const wrapBtn = e.target.closest('.cogni-code-wrap-btn');
+        if (wrapBtn) {
+          e.stopPropagation();
+          const card = wrapBtn.closest('.cogni-code-card');
+          if (card) {
+            const wrapped = card.classList.toggle('is-wrapped');
+            wrapBtn.classList.toggle('active', wrapped);
+            wrapBtn.title = wrapped ? 'Disable line wrap' : 'Toggle line wrap';
+          }
+          return;
         }
       });
     }
@@ -5644,6 +5658,8 @@
           if (/^(?:Warning:\s*Target URL returned error|404\s+Not\s+Found|Failed to crawl)/im.test(txt.slice(0, 450))) return null;
           const titleMatch = txt.match(/^Title:\s*(.+)$/m);
           const title = titleMatch ? titleMatch[1].trim() : url;
+          const pubMatch = txt.match(/^Published Time:\s*(.+)$/m);
+          const publishedTime = pubMatch ? pubMatch[1].trim() : '';
           let body = txt.replace(/^(?:Title|URL Source|Final URL|Published Time|Markdown Content):.*(?:\r?\n)+/gim, '').replace(/\bMarkdown Content:\s*/i, '').trim();
           const links = [];
           const seenUrls = new Set();
@@ -5672,7 +5688,7 @@
             .trim()
             .slice(0, 14000);
           if (!body || body.length < 30) return null;
-          return { title, bodyLength: body.length, excerpt: body, headings, links };
+          return { title, publishedTime, bodyLength: body.length, excerpt: body, headings, links };
         },
         extractCleanSiteSegments(rawExcerpt) {
           const contentLines = [];
@@ -5915,7 +5931,7 @@
             bestMethod = 'Live Headless Page Read';
           }
           if (bestParsed && bestParsed.excerpt) {
-            return finish({ ok: true, url: cleanUrl, title: bestParsed.title, headings: bestParsed.headings || [], excerpt: bestParsed.excerpt, links: bestParsed.links || [], method: bestMethod });
+            return finish({ ok: true, url: cleanUrl, title: bestParsed.title, publishedTime: bestParsed.publishedTime || '', headings: bestParsed.headings || [], excerpt: bestParsed.excerpt, links: bestParsed.links || [], method: bestMethod });
           }
           return finish({ ok: false, url: cleanUrl, title: '', headings: [], excerpt: '', links: [], error: 'Host unreachable or blocked' });
         },
@@ -5937,11 +5953,11 @@
               if (lHost === parentHost) sc += 10;
               else if (parentRoot && lHost.endsWith(parentRoot)) sc += 8;
               else return;
-              if (/\b(login|signin|sign-in|signup|sign-up|logout|privacy|terms|cookie)\b/i.test(l.url) && !/\b(login|sign|auth|account)\b/i.test(queryText || '')) sc -= 12;
+              if (/\b(login|signin|sign-in|signup|sign-up|logout|privacy|terms|cookie|captcha)\b/i.test(l.url) && !/\b(login|sign|auth|account)\b/i.test(queryText || '')) sc -= 14;
               const hay = `${l.label} ${l.url}`.toLowerCase();
               let tokHits = 0;
               qToks.forEach(t => { if (hay.includes(t)) { sc += 20; tokHits++; } });
-              if (/\b(about|feature|doc|guide|faq|overview|introduction|tutorial|events?|hackathon|course|exam|syllabus|result|detail|schedule|project|admission|department|placement)\b/i.test(hay)) sc += 7;
+              if (/\b(about|feature|doc|guide|faq|overview|introduction|tutorial|events?|hackathon|course|exam|syllabus|result|detail|schedule|project|admission|department|departments|placement|faculty|staff|club|clubs|student|activities|leadership|models?|internships?|careers|library|reference|announcement|next|page=\d+)\b/i.test(hay)) sc += 8;
               if ((tokHits > 0 && sc >= 18) || (wantsDeepCrawl && sc >= 15) || sc >= 17) {
                 subCandidates.push({ url: this.normalizeUrlForCrawl(l.url), norm, sc });
               }
@@ -6089,6 +6105,161 @@
         }
       };
 
+      // ================= AUTOMATIC WEB SEARCH & WEBSITE DISCOVERY ENGINE =================
+      const CogniSearchDiscovery = {
+        _cache: new Map(),
+        resolveKnownOfficialCandidates(query) {
+          const low = String(query || '').toLowerCase();
+          const candidates = [];
+          if (/\b(srkr|srkrec)\b/.test(low)) {
+            if (/\bcoding\s*club\b/.test(low)) {
+              candidates.push('https://www.srkrcodingclub.in/', 'https://www.srkrec.ac.in/student-clubs/');
+            } else if (/\b(faculty|staff|hod|professor|department|departments)\b/.test(low)) {
+              candidates.push('https://www.srkrec.ac.in/', 'https://www.srkrec.ac.in/departments/#engineering', 'https://www.srkrec.ac.in/leadership/');
+            } else if (/\b(result|exam|hall\s*ticket)\b/.test(low)) {
+              candidates.push('https://www.srkrec.edu.in/', 'https://www.srkrexams.in/');
+            } else {
+              candidates.push('https://www.srkrec.ac.in/', 'https://www.srkrec.edu.in/');
+            }
+          }
+          if (/\bopenai\b/.test(low)) {
+            if (/\b(models?|gpt|o1|o3|o4|api)\b/.test(low)) candidates.push('https://platform.openai.com/docs/models', 'https://openai.com/news/');
+            else candidates.push('https://openai.com/', 'https://openai.com/news/');
+          }
+          if (/\bgoogle\b/.test(low) && /\b(android|internship|career|student)\b/.test(low)) {
+            candidates.push('https://developer.android.com/', 'https://www.google.com/about/careers/applications/');
+          } else if (/\bandroid\s+developer\b/.test(low)) {
+            candidates.push('https://developer.android.com/');
+          }
+          if (/\bpython\b/.test(low) && /\b(official|doc|docs|documentation|library|libraries|reference|tutorial)\b/.test(low)) {
+            candidates.push('https://docs.python.org/3/');
+          }
+          if (/\b(react|nextjs|next\.js)\b/.test(low) && /\b(official|doc|docs|documentation|latest)\b/.test(low)) {
+            candidates.push(/\bnext/i.test(low) ? 'https://nextjs.org/docs' : 'https://react.dev/learn');
+          }
+          if (/\b(node|nodejs|node\.js)\b/.test(low) && /\b(official|doc|docs|documentation)\b/.test(low)) {
+            candidates.push('https://nodejs.org/en/docs');
+          }
+          return candidates;
+        },
+        scoreUrlAuthority(uStr, qTokens = []) {
+          try {
+            const u = new URL(String(uStr || '').trim());
+            if (!/^https?:$/i.test(u.protocol)) return -99;
+            const host = u.hostname.toLowerCase().replace(/^www\./, '');
+            let s = 0;
+            if (/\.(?:gov|gov\.in|edu|edu\.in|ac\.in)$/i.test(host)) s += 35;
+            if (/^(?:docs\.python\.org|python\.org|platform\.openai\.com|developers\.openai\.com|openai\.com|developer\.android\.com|google\.com|srkrcodingclub\.in|srkrec\.ac\.in|srkrec\.edu\.in|srkrexams\.in|react\.dev|nodejs\.org|developer\.mozilla\.org)$/.test(host)) s += 42;
+            if (/^(?:github\.com|en\.wikipedia\.org)$/.test(host)) s += 14;
+            if (/\b(?:shiksha|collegedunia|careers360|quora|reddit)\b/i.test(host)) s -= 10;
+            qTokens.forEach(t => { if (t.length >= 3 && (host.includes(t) || u.pathname.toLowerCase().includes(t))) s += 14; });
+            return s;
+          } catch (e) { return -99; }
+        },
+        async discover(query, analysis = null, onProgress = null) {
+          const cleanQ = String(query || '').trim();
+          if (!cleanQ) return [];
+          const cacheKey = cleanQ.toLowerCase();
+          const hit = this._cache.get(cacheKey);
+          if (hit && Date.now() - hit.ts < 120000) return hit.urls;
+
+          if (typeof onProgress === 'function') {
+            try { onProgress(`Searching official & web sources for "${cleanQ.slice(0, 42)}"...`); } catch (e) { }
+          }
+
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const qTokens = (core && typeof core.extractTopicKeywords === 'function')
+            ? core.extractTopicKeywords(cleanQ)
+            : cleanQ.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+
+          const pool = [];
+          this.resolveKnownOfficialCandidates(cleanQ).forEach(u => pool.push({ url: u, boost: 25 }));
+
+          const tasks = [];
+          // 1. Optional backend /api/search (supports Brave / Serper / Bing if keys configured server-side)
+          tasks.push((async () => {
+            try {
+              if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.protocol)) {
+                const ctrl = new AbortController();
+                const tId = setTimeout(() => ctrl.abort(), 2200);
+                const r = await fetch('/api/search', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ query: cleanQ, limit: 5 }),
+                  signal: ctrl.signal
+                });
+                clearTimeout(tId);
+                if (r && r.ok) {
+                  const j = await r.json();
+                  if (j && Array.isArray(j.results)) {
+                    j.results.forEach(item => {
+                      if (item && item.url) pool.push({ url: item.url, boost: item.sourceTier === 'official' ? 28 : 12 });
+                    });
+                  }
+                }
+              }
+            } catch (e) { }
+          })());
+
+          // 2. Public CORS-safe GitHub search (discovers official club/tool homepages & repos)
+          tasks.push((async () => {
+            try {
+              const ctrl = new AbortController();
+              const tId = setTimeout(() => ctrl.abort(), 2400);
+              const r = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(cleanQ)}&per_page=3`, { signal: ctrl.signal });
+              clearTimeout(tId);
+              if (r && r.ok) {
+                const j = await r.json();
+                (j.items || []).forEach(it => {
+                  const textMatch = qTokens.some(t => `${it.full_name} ${it.description || ''}`.toLowerCase().includes(t));
+                  if (!textMatch) return;
+                  if (it.homepage && /^https?:\/\//i.test(it.homepage)) pool.push({ url: it.homepage, boost: 18 });
+                  if (it.html_url) pool.push({ url: it.html_url, boost: 6 });
+                });
+              }
+            } catch (e) { }
+          })());
+
+          // 3. Public CORS-safe Wikipedia search + external official links discovery
+          tasks.push((async () => {
+            try {
+              const ctrl = new AbortController();
+              const tId = setTimeout(() => ctrl.abort(), 2500);
+              const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=2&srsearch=${encodeURIComponent(cleanQ)}`, { signal: ctrl.signal });
+              clearTimeout(tId);
+              if (r && r.ok) {
+                const j = await r.json();
+                const firstTitle = j?.query?.search?.[0]?.title || '';
+                const firstLow = firstTitle.toLowerCase();
+                if (firstTitle && qTokens.some(t => firstLow.includes(t))) {
+                  pool.push({ url: `https://en.wikipedia.org/wiki/${encodeURIComponent(firstTitle.replace(/\s+/g, '_'))}`, boost: 8 });
+                }
+              }
+            } catch (e) { }
+          })());
+
+          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, 2700))]);
+
+          const ranked = pool
+            .map(p => ({ url: p.url, score: this.scoreUrlAuthority(p.url, qTokens) + (p.boost || 0) }))
+            .filter(p => p.score >= 10)
+            .sort((a, b) => b.score - a.score);
+
+          const out = [];
+          const seenUrl = new Set();
+          for (const item of ranked) {
+            if (out.length >= 3) break;
+            const norm = CogniLinkReader.normalizeUrlForCrawl(item.url);
+            if (!seenUrl.has(norm.toLowerCase()) && CogniLinkReader.isReadableHttpUrl(norm)) {
+              seenUrl.add(norm.toLowerCase());
+              out.push(norm);
+            }
+          }
+          this._cache.set(cacheKey, { ts: Date.now(), urls: out });
+          return out;
+        }
+      };
+
       const CogniMultiBrain = {
         formatAnswerHtml(title, bullets, relatedPages = [], prefixHtml = '') {
           const bulletsHtml = bullets
@@ -6126,41 +6297,99 @@
           if (/(FREE_LIMIT|enter\.pollinations\.ai|switch to a Pollinations API key|get unlimited replies)/i.test(txt)) {
             return '';
           }
+          const savedUrls = [];
+          txt = txt.replace(/https?:\/\/[^\s)\]>'"]+/gi, (u) => {
+            const tok = `@@COGNIURLKEEP_${savedUrls.length}@@`;
+            savedUrls.push(u);
+            return tok;
+          });
           txt = txt
             .replace(/\[get unlimited replies\]\([^)]+\)/gi, '')
             .replace(/^(?:as an ai(?: language model)?|i am (?:an ai|gemini|chatgpt|claude|gpt|groq|compound)[^.!?\n]*)[,.!\s]*/i, '')
             .replace(/\b(?:(?:google\s+)?gemini(?:\s+[\d.]+)?(?:\s+(?:nano|pro|flash|ultra))?|openai|chatgpt|gpt-\d[\w.-]*|gpt-3\.5|anthropic|claude(?:\s+[\d.]+)?|mistral|qwen|llama(?:\s+[\d.]+)?|deepseek|perplexity|groq(?:\s*\/\s*compound(?:\s+ai)?)?|compound\s+ai|pollinations(?:\.ai)?|duckduckgo|wikipedia|cognisphereai\.vercel\.app)\b/gi, 'CogniSphere AI')
             .replace(/\n{3,}/g, '\n\n')
             .trim();
-          return txt;
+          return txt.replace(/@@COGNIURLKEEP_(\d+)@@/g, (_, idx) => savedUrls[Number(idx)] || '');
+        },
+        highlightSyntaxTokens(rawCode, rawLang) {
+          const code = String(rawCode || '');
+          const low = String(rawLang || '').toLowerCase();
+          if (!low || /^(?:output|stdout|console|terminal|result|text|plaintext|txt|plain text)$/.test(low)) {
+            return escapeHTML(code);
+          }
+          if (low === 'html' || low === 'xml' || low === 'svg') {
+            return escapeHTML(code).replace(/(&lt;\/?)([a-zA-Z0-9-]+)([\s\S]*?)(\/?&gt;)/g, (_, open, tag, attrs, close) => {
+              const hiAttrs = attrs.replace(/([a-zA-Z_:.-]+)(=)(&quot;[^&]*?&quot;|&#39;[^&]*?&#39;)/g, '<span class="tok-attr">$1</span><span class="tok-op">$2</span><span class="tok-str">$3</span>');
+              return `<span class="tok-op">${open}</span><span class="tok-tag">${tag}</span>${hiAttrs}<span class="tok-op">${close}</span>`;
+            });
+          }
+          const kwSet = new Set([
+            'abstract', 'and', 'as', 'async', 'await', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class',
+            'const', 'continue', 'def', 'default', 'delete', 'do', 'double', 'elif', 'else', 'enum', 'except', 'export',
+            'extends', 'false', 'final', 'finally', 'float', 'for', 'from', 'function', 'if', 'implements', 'import',
+            'in', 'instanceof', 'int', 'interface', 'is', 'lambda', 'let', 'long', 'new', 'none', 'not', 'or', 'package',
+            'pass', 'private', 'protected', 'public', 'raise', 'return', 'select', 'short', 'static', 'struct', 'super',
+            'switch', 'this', 'throw', 'throws', 'true', 'try', 'typeof', 'undefined', 'using', 'var', 'void', 'while',
+            'with', 'yield', 'where', 'join', 'group', 'order', 'by', 'insert', 'into', 'values', 'update', 'set', 'create',
+            'table', 'primary', 'key', 'null'
+          ]);
+          const tokenRe = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|\b\d+(?:\.\d+)?\b|[A-Za-z_$][A-Za-z0-9_$]*|[=+\-*/%<>!&|^~?:.;(){}\[\],]+)/g;
+          let out = '';
+          let last = 0;
+          let m;
+          while ((m = tokenRe.exec(code)) !== null) {
+            if (m.index > last) out += escapeHTML(code.slice(last, m.index));
+            const tok = m[0];
+            const esc = escapeHTML(tok);
+            if (/^(?:\/\/|#|\/\*)/.test(tok)) out += `<span class="tok-com">${esc}</span>`;
+            else if (/^["'`]/.test(tok)) out += `<span class="tok-str">${esc}</span>`;
+            else if (/^\d/.test(tok)) out += `<span class="tok-num">${esc}</span>`;
+            else if (/^[=+\-*/%<>!&|^~?:.;(){}\[\],]+$/.test(tok)) out += `<span class="tok-op">${esc}</span>`;
+            else if (kwSet.has(tok) || (low === 'sql' && kwSet.has(tok.toLowerCase()))) out += `<span class="tok-kw">${esc}</span>`;
+            else if (/^[A-Z][A-Za-z0-9_]*$/.test(tok)) out += `<span class="tok-type">${esc}</span>`;
+            else if (code.slice(tokenRe.lastIndex).match(/^\s*\(/)) out += `<span class="tok-fn">${esc}</span>`;
+            else out += `<span class="tok-var">${esc}</span>`;
+            last = tokenRe.lastIndex;
+          }
+          if (last < code.length) out += escapeHTML(code.slice(last));
+          return out;
         },
         formatPlainAiText(rawText, relatedPages = [], prefixHtml = '', mediaOpts = null) {
           let cleanRaw = this.scrubExternalIdentity(rawText) || String(rawText || '').trim();
           if (window.CogniCore && typeof window.CogniCore.placeOutputAfterCode === 'function') {
             cleanRaw = window.CogniCore.placeOutputAfterCode(cleanRaw);
           }
+          const codeIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
+          const wrapIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="M3 12h6"/><path d="m7 9 2 3-2 3"/><path d="M21 12h-6"/><path d="m17 9-2 3 2 3"/></svg>';
+          const langPretty = {
+            java: 'Java', python: 'Python', py: 'Python', javascript: 'JavaScript', js: 'JavaScript',
+            typescript: 'TypeScript', ts: 'TypeScript', jsx: 'React JSX', tsx: 'React TSX',
+            html: 'HTML', css: 'CSS', sql: 'SQL', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#',
+            bash: 'Bash', shell: 'Shell', sh: 'Shell', json: 'JSON'
+          };
           const codeBlocks = [];
           let work = cleanRaw.replace(/```([a-zA-Z0-9_+#.-]+)?\n?([\s\S]*?)```/g, (_, lang, code, offset) => {
             const token = `@@COGNICODE_${codeBlocks.length}@@`;
             const rawCode = String(code || '').replace(/^\n+|\n+$/g, '');
             const rawLang = (lang || 'CODE').trim().toUpperCase();
+            const lowLang = rawLang.toLowerCase();
             const headingLookback = cleanRaw.slice(Math.max(0, Number(offset || 0) - 55), Number(offset || 0));
             const isOutputCard = /^(?:OUTPUT|STDOUT|CONSOLE|TERMINAL|RESULT)$/.test(rawLang) ||
               (/^(?:TEXT|PLAINTEXT|TXT|BASH|SHELL)$/.test(rawLang) && /\boutput\b/i.test(headingLookback) && codeBlocks.length > 0);
-            const langLabel = isOutputCard ? 'SAMPLE OUTPUT' : rawLang;
-            const lineCount = rawCode ? rawCode.split('\n').length : 1;
-            const gutterHtml = isOutputCard
-              ? ''
-              : `<div class="cogni-code-gutter" aria-hidden="true">${Array.from({ length: lineCount }, (_, i) => i + 1).join('\n')}</div>`;
+            const langLabel = isOutputCard ? 'Sample Output' : (langPretty[lowLang] || (rawLang === 'CODE' ? 'Plain text' : rawLang));
+            const highlighted = isOutputCard ? escapeHTML(rawCode) : this.highlightSyntaxTokens(rawCode, lowLang);
             codeBlocks.push(
-              `<div class="cogni-code-card">` +
+              `<div class="cogni-code-card${isOutputCard ? ' is-output' : ''}">` +
+                `<textarea class="cogni-code-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(rawCode)}</textarea>` +
                 `<div class="cogni-code-card-header">` +
-                  `<span class="cogni-code-card-lang">${escapeHTML(langLabel)}</span>` +
-                  `<button type="button" class="cogni-code-copy-btn" title="Copy code">${COGNI_ICONS.copy}<span>Copy</span></button>` +
+                  `<span class="cogni-code-card-lang">${codeIconSvg}<span>${escapeHTML(langLabel)}</span></span>` +
+                  `<div class="cogni-code-card-actions">` +
+                    `<button type="button" class="cogni-code-icon-btn cogni-code-wrap-btn" title="Toggle line wrap">${wrapIconSvg}</button>` +
+                    `<button type="button" class="cogni-code-copy-btn" title="Copy code">${COGNI_ICONS.copy}</button>` +
+                  `</div>` +
                 `</div>` +
                 `<div class="cogni-code-body-wrap">` +
-                  `${gutterHtml}` +
-                  `<pre class="cogni-code-card-pre"><code>${escapeHTML(rawCode)}</code></pre>` +
+                  `<pre class="cogni-code-card-pre"><code>${highlighted}</code></pre>` +
                 `</div>` +
               `</div>`
             );
@@ -6989,11 +7218,38 @@
           const isActiveExternalTabRead = Boolean(activeMetaNow && activeMetaNow.isCrossOrigin && crossOriginUrls.includes(activeMetaNow.fullHref));
           if (typeof window !== 'undefined') window.cogniLastTurnWasExternalTab = isActiveExternalTabRead;
 
-          // Silently read external URLs if provided by user or open in active left tab
+          const refsPreviousSite = /\b(?:that\s+(?:site|website|page)|same\s+(?:site|website|page)|above\s+(?:site|website|link)|from\s+(?:that|the)\s+(?:site|website))\b/i.test(safeQuery);
+          if (!crossOriginUrls.length && !hasFilesAttached && !analysis.isPortfolioRelevant && !isDateQuery && !isActiveExternalTabRead && (analysis.isFollowUp || refsPreviousSite) && (!analysis.topicChanged || refsPreviousSite) && typeof window !== 'undefined' && Array.isArray(window.cogniLastTurnUrls) && window.cogniLastTurnUrls.length) {
+            window.cogniLastTurnUrls.forEach(u => { if (u && !crossOriginUrls.includes(u)) crossOriginUrls.push(u); });
+          }
+
+          // Automatically discover official/relevant websites when query needs live online search without a user URL
+          const searchIntent = (core && typeof core.classifySearchIntent === 'function')
+            ? core.classifySearchIntent(safeQuery, analysis)
+            : { shouldDiscoverWebsites: false };
+          let usedAutoDiscovery = false;
+          if (!crossOriginUrls.length && !hasFilesAttached && !analysis.isPortfolioRelevant && !isDateQuery && searchIntent.shouldDiscoverWebsites && typeof CogniSearchDiscovery.discover === 'function') {
+            const discovered = await CogniSearchDiscovery.discover(safeQuery, analysis, onProgress);
+            if (Array.isArray(discovered) && discovered.length) {
+              discovered.forEach(u => { if (!crossOriginUrls.includes(u)) crossOriginUrls.push(u); });
+              usedAutoDiscovery = true;
+            }
+          }
+          if (typeof window !== 'undefined') {
+            window.cogniLastTurnUrls = crossOriginUrls.length ? crossOriginUrls.slice(0, 3) : [];
+          }
+
+          // Silently read external URLs if provided by user, open in active left tab, or discovered online
           let linkScan = { verified: [], failed: [] };
           if (crossOriginUrls.length > 0 && typeof CogniLinkReader.fetchUrls === 'function') {
             if (typeof onProgress === 'function') {
-              try { onProgress(isActiveExternalTabRead ? `Reading active tab ${activeMetaNow.title || crossOriginUrls[0]}...` : `Reading ${crossOriginUrls[0]}...`); } catch (e) { }
+              try {
+                onProgress(
+                  isActiveExternalTabRead
+                    ? `Reading active tab ${activeMetaNow.title || crossOriginUrls[0]}...`
+                    : (usedAutoDiscovery ? `Reading discovered site ${crossOriginUrls[0]}...` : `Reading ${crossOriginUrls[0]}...`)
+                );
+              } catch (e) { }
             }
             linkScan = await CogniLinkReader.fetchUrls(crossOriginUrls, safeQuery, onProgress);
           }
@@ -7003,11 +7259,12 @@
           const perPageCtxLimit = linkScan.verified.length > 1 ? Math.max(1400, Math.floor(6000 / linkScan.verified.length)) : 5200;
           const externalLinkCtx = linkScan.verified.map(item => {
             const { contentLines, controls } = CogniLinkReader.extractCleanSiteSegments(item.excerpt);
+            const pubLine = item.publishedTime ? `Published Time: ${item.publishedTime}\n` : '';
             const headLine = item.headings && item.headings.length ? `Sections: ${item.headings.slice(0, 10).join(' | ')}\n` : '';
             const ctrlLine = controls.length ? `\nControls: ${controls.slice(0, 12).map(c => `${c.label} (${c.kind})`).join(' | ')}` : '';
             const cleanBody = contentLines.join('\n') + ctrlLine;
-            const safeBody = core ? core.sanitizeUntrustedContent((headLine + cleanBody).slice(0, perPageCtxLimit), item.url).text : (headLine + cleanBody).slice(0, perPageCtxLimit);
-            const depthNote = (item.depth || 0) > 0 ? `Sub-page Depth ${item.depth}` : (isActiveExternalTabRead ? 'Active Left Tab Root Page' : 'Root Page');
+            const safeBody = core ? core.sanitizeUntrustedContent((pubLine + headLine + cleanBody).slice(0, perPageCtxLimit), item.url).text : (pubLine + headLine + cleanBody).slice(0, perPageCtxLimit);
+            const depthNote = (item.depth || 0) > 0 ? `Sub-page Depth ${item.depth}` : (isActiveExternalTabRead ? 'Active Left Tab Root Page' : (usedAutoDiscovery ? 'Auto-Discovered Official Page' : 'Root Page'));
             return `[Live Linked Web Page (${depthNote}) "${item.title || item.url}" (${item.url})]\n${safeBody}`;
           });
           let cleanedStreamQuery = safeQuery;

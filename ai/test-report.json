@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T03:08:37.839Z",
+  "generatedAt": "2026-12-20T04:52:43.478Z",
   "liveMode": true,
-  "passed": 25,
+  "passed": 26,
   "failed": 0,
-  "total": 25,
+  "total": 26,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.075ms avg/turn (7.5ms for 100 runs)",
+      "actualResponse": "0.137ms avg/turn (13.7ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -204,11 +204,20 @@
       "improvementRequired": "None"
     },
     {
+      "testId": "AUTO-SEARCH-01",
+      "category": "Automatic web search & website discovery",
+      "userInput": "SRKR Coding Club | SRKR faculty | OpenAI models | Google Android internship | Python docs | math/def/why",
+      "expectedBehavior": "Auto-discover and read official sites without user URL; skip search on simple math/definitions/clarifications",
+      "actualResponse": "club=auto_discover, math=false, def=false, api400=400",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
       "testId": "LIVE-01",
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[433ms, http=200, score=10/10] Python is a popular, high-level programming language known for its simple and readable syntax. It is widely u",
+      "actualResponse": "[591ms, http=200, score=10/10] Python is a high-level, general-purpose programming language known for its simple and readable syntax. It all",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -217,7 +226,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[329ms, http=200, score=10/10] **Normalization** is the process of organizing data in a database to reduce redundancy and eliminate anomalie",
+      "actualResponse": "[441ms, http=200, score=10/10] **Answer (2 marks):** Normalization is the process of organizing database tables to reduce redundancy and imp",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -226,7 +235,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[254ms, http=200, score=10/10] **HackOverflow** is not a single, fixed-date global event with a universal calendar slot. It is a **recurring",
+      "actualResponse": "[1133ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
       "status": "PASS",
       "improvementRequired": "None"
     }
