@@ -902,7 +902,7 @@
           this.saveBookmarks(bms);
           this.renderChromeBar();
         } else if (op === 'copy-url' && active) {
-          try { navigator.clipboard?.writeText(active.url); } catch (err) { }
+          try { navigator.clipboard?.writeText(active.url)?.catch(() => {}); } catch (err) { }
           opBtn.classList.add('is-copied');
           setTimeout(() => opBtn.classList.remove('is-copied'), 1200);
         } else if (op === 'reader-view') {
@@ -4382,7 +4382,10 @@
             );
           }
         });
-        if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
+        if (chatBody) {
+          chatBody.scrollTop = chatBody.scrollHeight;
+          CogniVisualEngine.hydrate(chatBody);
+        }
       } else {
         if (welcomeHero) welcomeHero.classList.remove('hidden');
         if (chatBody) chatBody.classList.add('idle-hidden');
@@ -4589,6 +4592,33 @@
             wrapBtn.classList.toggle('active', wrapped);
             wrapBtn.title = wrapped ? 'Disable line wrap' : 'Toggle line wrap';
           }
+          return;
+        }
+        const imgTrigger = e.target.closest('.cogni-visual-img-card');
+        if (imgTrigger && !e.target.closest('a')) {
+          e.stopPropagation();
+          CogniVisualEngine.openLightboxFromTrigger(imgTrigger);
+          return;
+        }
+        const prodTrigger = e.target.closest('.cogni-product-card');
+        if (prodTrigger && !e.target.closest('a')) {
+          e.stopPropagation();
+          CogniVisualEngine.openProductViewer(prodTrigger);
+          return;
+        }
+        const diagTrigger = e.target.closest('.cogni-diagram-card');
+        if (diagTrigger) {
+          e.stopPropagation();
+          const inner = diagTrigger.querySelector('.cogni-diagram-zoom-inner');
+          const dTitle = diagTrigger.getAttribute('data-diagram-title') || 'Technical Diagram';
+          const dKind = diagTrigger.getAttribute('data-diagram-kind') || 'diagram';
+          if (inner) CogniVisualEngine.openSvgLightbox(inner.innerHTML, dTitle, dKind);
+          return;
+        }
+        const mapTrigger = e.target.closest('.cogni-map-card');
+        if (mapTrigger) {
+          e.stopPropagation();
+          CogniVisualEngine.openMapViewer(mapTrigger);
           return;
         }
       });
@@ -5680,6 +5710,17 @@
               if (ht && !headings.includes(ht)) headings.push(ht);
             }
           });
+          const images = [];
+          const seenImgU = new Set();
+          const mdImgRe = /!\[([^\]]*)\]\((https?:\/\/[^\s)]+\.(?:jpe?g|png|webp)[^\s)]*)\)/gi;
+          let im;
+          while ((im = mdImgRe.exec(body)) !== null && images.length < 16) {
+            const imgU = String(im[2] || '').trim();
+            if (imgU && !seenImgU.has(imgU)) {
+              seenImgU.add(imgU);
+              images.push({ alt: String(im[1] || '').trim(), url: imgU });
+            }
+          }
           body = body
             .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
             .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
@@ -5688,7 +5729,7 @@
             .trim()
             .slice(0, 14000);
           if (!body || body.length < 30) return null;
-          return { title, publishedTime, bodyLength: body.length, excerpt: body, headings, links };
+          return { title, publishedTime, bodyLength: body.length, excerpt: body, headings, links, images };
         },
         extractCleanSiteSegments(rawExcerpt) {
           const contentLines = [];
@@ -5931,7 +5972,7 @@
             bestMethod = 'Live Headless Page Read';
           }
           if (bestParsed && bestParsed.excerpt) {
-            return finish({ ok: true, url: cleanUrl, title: bestParsed.title, publishedTime: bestParsed.publishedTime || '', headings: bestParsed.headings || [], excerpt: bestParsed.excerpt, links: bestParsed.links || [], method: bestMethod });
+            return finish({ ok: true, url: cleanUrl, title: bestParsed.title, publishedTime: bestParsed.publishedTime || '', headings: bestParsed.headings || [], excerpt: bestParsed.excerpt, links: bestParsed.links || [], images: bestParsed.images || [], method: bestMethod });
           }
           return finish({ ok: false, url: cleanUrl, title: '', headings: [], excerpt: '', links: [], error: 'Host unreachable or blocked' });
         },
@@ -6260,6 +6301,1269 @@
         }
       };
 
+      const CogniVisualEngine = {
+        _imgCache: new Map(),
+        _mapCache: new Map(),
+        _leafletMaps: typeof WeakMap !== 'undefined' ? new WeakMap() : null,
+        _leafletLoader: null,
+        _mermaidLoader: null,
+        _lbState: { items: [], idx: 0, zoom: 1 },
+
+        _hasLocalMediaApi() {
+          if (typeof window === 'undefined' || !window.location) return false;
+          if (!/^https?:/i.test(window.location.protocol)) return false;
+          if (/^(?:localhost|127\.0\.0\.1)$/i.test(window.location.hostname) && String(window.location.port) === '8000') {
+            return Boolean(window.COGNI_ENABLE_LOCAL_API);
+          }
+          return true;
+        },
+
+        cleanSearchSubject(rawQ) {
+          let q = String(rawQ || '').trim()
+            .replace(/https?:\/\/\S+/gi, ' ')
+            .replace(/^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:show\s+me\s+(?:a|an|the)?|give\s+me\s+(?:a|an|the)?|find\s+(?:me\s+)?|display\s+|explain\s+|what\s+(?:is|are)\s+(?:a|an|the)?|tell\s+me\s+about\s+|pictures?\s+of\s+|photos?\s+of\s+|images?\s+of\s+|diagrams?\s+of\s+)/i, '')
+            .replace(/[?!.]+$/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          if (/^srkr(?:\s+(?:college|engineering(?:\s+college)?))?$/i.test(q)) return 'Sagi Rama Krishnam Raju Engineering College';
+          if (/^tiger$/i.test(q)) return 'Bengal tiger';
+          if (/^react(?:\s+js)?\s+logo$/i.test(q)) return 'React (software)';
+          if (/^human\s+heart$/i.test(q)) return 'Heart';
+          return q || String(rawQ || '').trim();
+        },
+
+        async fetchImages(queryOrIntent, limit = 4) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const intentObj = (queryOrIntent && typeof queryOrIntent === 'object')
+            ? queryOrIntent
+            : ((core && typeof core.classifyVisualIntent === 'function')
+                ? core.classifyVisualIntent(String(queryOrIntent || ''))
+                : { imageQuery: String(queryOrIntent || ''), subject: String(queryOrIntent || ''), requiredTokens: [], excludedTokens: [] });
+          const cleanQ = this.cleanSearchSubject(intentObj.imageQuery || intentObj.subject || '');
+          if (!cleanQ) return [];
+          const reqSig = (intentObj.requiredTokens || []).join(',');
+          const cacheKey = `${cleanQ.toLowerCase()}::${reqSig}::${limit}`;
+          const hit = this._imgCache.get(cacheKey);
+          if (hit && Date.now() - hit.ts < 300000) return hit.items;
+
+          const retrievedAt = new Date().toISOString().slice(0, 10);
+          const items = [];
+          const seen = new Set();
+          const pushImg = (item) => {
+            if (!item || !item.thumb || seen.has(item.thumb)) return;
+            if (!/^https:\/\//i.test(item.thumb)) return;
+            const passesEntity = (core && typeof core.verifyEntityImageMatch === 'function')
+              ? core.verifyEntityImageMatch(item, intentObj)
+              : true;
+            if (!passesEntity) return;
+            seen.add(item.thumb);
+            items.push({
+              title: String(item.title || cleanQ).slice(0, 78),
+              subject: intentObj.subject || cleanQ,
+              thumb: item.thumb,
+              orig: item.orig && /^https:\/\//i.test(item.orig) ? item.orig : item.thumb,
+              source: item.source || 'Verified Public Archive',
+              sourceUrl: item.sourceUrl || '',
+              attribution: item.attribution || 'Verified Source',
+              retrievedAt: item.retrievedAt || retrievedAt,
+              verified: true
+            });
+          };
+
+          if (this._hasLocalMediaApi()) {
+            try {
+              const ctrl = new AbortController();
+              const t = setTimeout(() => ctrl.abort(), 2000);
+              const r = await fetch('/api/media', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'images', query: cleanQ, subject: intentObj.subject, limit }),
+                signal: ctrl.signal
+              });
+              clearTimeout(t);
+              if (r && r.ok) {
+                const j = await r.json();
+                if (j && Array.isArray(j.images)) j.images.forEach(pushImg);
+              }
+            } catch (e) { }
+          }
+
+          if (items.length < Math.min(2, limit) && typeof fetch === 'function') {
+            const allowSvg = /\b(logo|heart|diagram|anatomy|cell|solar|circuit|react)\b/i.test(cleanQ);
+            const runCommonsSearch = async (searchStr, attempt = 0) => {
+              try {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 4500);
+                const cUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=${Math.min(8, limit + 4)}&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=440&format=json&origin=*&gsrsearch=${encodeURIComponent(searchStr)}`;
+                const r = await fetch(cUrl, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (r && r.ok) {
+                  const j = await r.json();
+                  if (j && j.error && j.error.code === 'cirrussearch-too-busy-error' && attempt === 0) {
+                    await new Promise(res => setTimeout(res, 380));
+                    return runCommonsSearch(searchStr, 1);
+                  }
+                  const pages = Object.values(j?.query?.pages || {});
+                  pages.sort((a, b) => (a.index || 99) - (b.index || 99));
+                  pages.forEach(p => {
+                    if (items.length >= limit) return;
+                    const ii = p.imageinfo && p.imageinfo[0];
+                    const mime = String(ii?.mime || '').toLowerCase();
+                    if (!ii || !/^image\/(?:jpeg|jpg|png|webp|svg\+xml)$/.test(mime)) return;
+                    if (!allowSvg && /svg/.test(mime)) return;
+                    const metaDesc = String(ii.extmetadata?.ImageDescription?.value || '').replace(/<[^>]+>/g, ' ').trim();
+                    const fileTitle = String(p.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '');
+                    pushImg({
+                      title: fileTitle,
+                      description: metaDesc,
+                      thumb: ii.thumburl || ii.url,
+                      orig: ii.url || ii.thumburl,
+                      source: 'Wikimedia Commons',
+                      sourceUrl: ii.descriptionurl || '',
+                      attribution: `Wikimedia Commons · ${fileTitle.slice(0, 42)}`
+                    });
+                  });
+                }
+              } catch (e) { }
+            };
+
+            const runOpenverseSearch = async (searchStr) => {
+              try {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 4200);
+                const ovUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(searchStr)}&page_size=${Math.min(10, limit + 5)}`;
+                const r = await fetch(ovUrl, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (r && r.ok) {
+                  const j = await r.json();
+                  (j.results || []).forEach(it => {
+                    if (items.length >= limit) return;
+                    const thumb = it.thumbnail || it.url || '';
+                    if (!allowSvg && /\.svg(?:$|\?)/i.test(thumb)) return;
+                    pushImg({
+                      title: it.title || searchStr,
+                      description: (it.tags || []).map(tg => tg.name).join(' '),
+                      thumb,
+                      orig: it.url || thumb,
+                      source: `Openverse (${it.source || 'CC'})`,
+                      sourceUrl: it.foreign_landing_url || it.url || '',
+                      attribution: it.creator ? `${it.creator} (${it.license || 'CC'})` : 'Openverse'
+                    });
+                  });
+                }
+              } catch (e) { }
+            };
+
+            const runWikiStrictSearch = async (searchStr) => {
+              try {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 3200);
+                const wpUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=${Math.min(5, limit + 2)}&prop=pageimages|info&inprop=url&pithumbsize=400&piprop=thumbnail|original&format=json&origin=*&gsrsearch=${encodeURIComponent(searchStr)}`;
+                const r = await fetch(wpUrl, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (r && r.ok) {
+                  const j = await r.json();
+                  const pages = Object.values(j?.query?.pages || {}).sort((a, b) => (a.index || 99) - (b.index || 99));
+                  pages.forEach(p => {
+                    if (items.length >= limit) return;
+                    const title = String(p.title || '');
+                    if (/\((?:\d{4}\s+)?(?:film|album|song|band|novel|video game|TV series)\)/i.test(title)) return;
+                    // Strict anti-substitution: NEVER let an unrelated city/town article provide images for an institution/specific entity
+                    if (intentObj.requiredTokens && intentObj.requiredTokens.length) {
+                      const titleLow = title.toLowerCase();
+                      if (!intentObj.requiredTokens.some(tok => titleLow.includes(String(tok).toLowerCase()))) return;
+                    }
+                    const thumb = p.thumbnail && p.thumbnail.source ? p.thumbnail.source : '';
+                    const orig = p.original && p.original.source ? p.original.source : thumb;
+                    if (!thumb || (!allowSvg && /\.svg(?:$|\?)/i.test(thumb))) return;
+                    pushImg({
+                      title,
+                      thumb,
+                      orig,
+                      source: 'Wikipedia',
+                      sourceUrl: p.fullurl || '',
+                      attribution: `Wikipedia — ${title}`
+                    });
+                  });
+                }
+              } catch (e) { }
+            };
+
+            // Same-entity alternate query only (never fall back to plain city name like 'Bhimavaram' for SRKR!)
+            const entityQueries = [cleanQ];
+            if (intentObj.entityType === 'college' && /\bsrkr\b/i.test(cleanQ)) {
+              entityQueries.push('Sagi Ramakrishnam Raju Engineering College');
+            } else if (/types?\s+of\s+computer/i.test(cleanQ)) {
+              entityQueries.push('Personal computer', 'Supercomputer', 'Laptop');
+            }
+
+            await Promise.allSettled([
+              runOpenverseSearch(entityQueries[0]),
+              runCommonsSearch(entityQueries[0]),
+              runWikiStrictSearch(entityQueries[0])
+            ]);
+            if (items.length === 0 && entityQueries[1]) {
+              await Promise.allSettled([
+                runCommonsSearch(entityQueries[1]),
+                runWikiStrictSearch(entityQueries[1])
+              ]);
+            }
+          }
+
+          this._imgCache.set(cacheKey, { ts: Date.now(), items });
+          return items;
+        },
+
+        async geocodeNominatim(placeQuery, visualIntent = null) {
+          const cleanP = String(placeQuery || '')
+            .replace(/\bsrkr(?:\s+college|\s+engineering\s+college)?\b/gi, 'SRKR Engineering College, Bhimavaram')
+            .trim();
+          if (!cleanP || typeof fetch !== 'function') return [];
+          try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 2200);
+            const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(cleanP)}`, {
+              headers: { Accept: 'application/json' },
+              signal: ctrl.signal
+            });
+            clearTimeout(t);
+            if (!r || !r.ok) return [];
+            const arr = await r.json();
+            let list = Array.isArray(arr) ? arr.map(x => ({
+              name: String(x.display_name || cleanP).split(',').slice(0, 3).join(', '),
+              fullName: String(x.display_name || cleanP),
+              lat: Number(x.lat),
+              lon: Number(x.lon),
+              boundingbox: Array.isArray(x.boundingbox) ? x.boundingbox.map(Number) : null
+            })).filter(m => Number.isFinite(m.lat) && Number.isFinite(m.lon)) : [];
+            if (visualIntent && Array.isArray(visualIntent.requiredTokens) && visualIntent.requiredTokens.length && list.length) {
+              const verified = list.filter(m => visualIntent.requiredTokens.some(tok => m.fullName.toLowerCase().includes(String(tok).toLowerCase())));
+              if (verified.length) list = verified;
+            }
+            return list;
+          } catch (e) {
+            return [];
+          }
+        },
+
+        async fetchMapData(visualIntent) {
+          if (!visualIntent || !visualIntent.wantsMap) return null;
+          const place = String(visualIntent.mapPlace || '').trim();
+          const fromQ = String(visualIntent.mapFrom || '').trim();
+          const toQ = String(visualIntent.mapTo || '').trim();
+          const key = fromQ && toQ ? `route::${fromQ.toLowerCase()}->${toQ.toLowerCase()}` : `place::${place.toLowerCase()}`;
+          const cached = this._mapCache.get(key);
+          if (cached && Date.now() - cached.ts < 300000) return cached.data;
+
+          let result = null;
+          if (this._hasLocalMediaApi()) {
+            try {
+              const ctrl = new AbortController();
+              const t = setTimeout(() => ctrl.abort(), 2200);
+              const body = (fromQ && toQ)
+                ? { action: 'map', from: fromQ, to: toQ }
+                : { action: 'map', query: place };
+              const r = await fetch('/api/media', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+                signal: ctrl.signal
+              });
+              clearTimeout(t);
+              if (r && r.ok) {
+                const j = await r.json();
+                if (j && j.ok && Array.isArray(j.markers) && j.markers.length) {
+                  result = { markers: j.markers, route: j.route || null, title: (fromQ && toQ) ? `${fromQ} → ${toQ}` : (place || j.markers[0].name) };
+                }
+              }
+            } catch (e) { }
+          }
+
+          if (!result && fromQ && toQ) {
+            const [mFrom, mTo] = await Promise.all([this.geocodeNominatim(fromQ), this.geocodeNominatim(toQ)]);
+            const a = mFrom[0];
+            const b = mTo[0];
+            if (a && b) {
+              let route = null;
+              try {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 2200);
+                const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (r && r.ok) {
+                  const j = await r.json();
+                  const rt = j && j.routes && j.routes[0];
+                  if (rt && rt.geometry && Array.isArray(rt.geometry.coordinates)) {
+                    route = {
+                      distanceKm: Number((rt.distance / 1000).toFixed(2)),
+                      durationMin: Math.max(1, Math.round(rt.duration / 60)),
+                      coords: rt.geometry.coordinates.map(c => [c[1], c[0]])
+                    };
+                  }
+                }
+              } catch (e) { }
+              result = { markers: [a, b], route, title: `${fromQ} → ${toQ}` };
+            }
+          } else if (!result && place) {
+            const ms = await this.geocodeNominatim(place, visualIntent);
+            if (ms.length) result = { markers: [ms[0]], route: null, title: ms[0].name };
+          }
+
+          if (result) this._mapCache.set(key, { ts: Date.now(), data: result });
+          return result;
+        },
+
+        async fetchVisualBundle(query, visualIntent) {
+          const empty = { images: [], products: [], map: null, diagram: null, chart: null };
+          if (!visualIntent || !visualIntent.needsVisuals || visualIntent.isPlainTheoryOnly) return empty;
+
+          const tasks = {};
+          if (visualIntent.wantsImages) {
+            tasks.images = this.fetchImages(visualIntent, 4);
+          } else if (visualIntent.wantsProducts) {
+            tasks.products = this.fetchApiProducts(query);
+            tasks.images = this.fetchDistinctProductGallery(query);
+          }
+          if (visualIntent.wantsMap) {
+            tasks.map = this.fetchMapData(visualIntent);
+          }
+
+          const keys = Object.keys(tasks);
+          const resolved = {};
+          if (keys.length) {
+            const settled = await Promise.race([
+              Promise.allSettled(keys.map(k => tasks[k])),
+              new Promise(res => setTimeout(() => res(keys.map(() => ({ status: 'rejected' }))), 5200))
+            ]);
+            keys.forEach((k, idx) => {
+              const s = settled[idx];
+              resolved[k] = (s && s.status === 'fulfilled') ? s.value : null;
+            });
+          }
+
+          return {
+            images: Array.isArray(resolved.images) ? resolved.images : [],
+            products: Array.isArray(resolved.products) ? resolved.products : [],
+            map: resolved.map || null,
+            diagram: visualIntent.wantsDiagram ? { kind: visualIntent.diagramKind || 'generic_flowchart', title: this.getDiagramTitle(visualIntent.diagramKind), visualIntent, query } : null,
+            chart: visualIntent.wantsChart ? true : null
+          };
+        },
+
+        extractVerifiedImagesFromLinks(linkVerified = [], visualIntent = null) {
+          if (!Array.isArray(linkVerified) || !linkVerified.length || !visualIntent || !visualIntent.wantsImages) return [];
+          const out = [];
+          const seen = new Set();
+          const retrievedAt = new Date().toISOString().slice(0, 10);
+          const req = Array.isArray(visualIntent.requiredTokens) ? visualIntent.requiredTokens : [];
+          linkVerified.forEach(item => {
+            if (!item || !item.url) return;
+            let host = '';
+            try { host = new URL(item.url).hostname.replace(/^www\./i, ''); } catch (e) { }
+            const pageMeta = `${host} ${item.title || ''} ${item.url}`.toLowerCase();
+            if (req.length && !req.some(t => pageMeta.includes(String(t).toLowerCase()))) return;
+            const list = Array.isArray(item.images) ? item.images : [];
+            list.forEach(imgObj => {
+              if (out.length >= 4 || !imgObj || !imgObj.url) return;
+              const alt = String(imgObj.alt || '').trim();
+              const imgUrl = String(imgObj.url || '').trim();
+              const lowImg = `${alt} ${imgUrl}`.toLowerCase();
+              if (/recruit|client|company|hiring|logo|icon|favicon|badge|avatar|banner-ad|spinner|placeholder/i.test(lowImg)) return;
+              if (seen.has(imgUrl)) return;
+              seen.add(imgUrl);
+              out.push({
+                title: alt && !/^image\s*\d*$/i.test(alt) ? alt : `${visualIntent.subject || host} (${out.length + 1})`,
+                subject: visualIntent.subject || host,
+                thumb: imgUrl,
+                orig: imgUrl,
+                source: `Official Site (${host})`,
+                sourceUrl: item.url,
+                attribution: `Official Website · ${host}`,
+                retrievedAt,
+                verified: true
+              });
+            });
+          });
+          return out;
+        },
+
+        async fetchApiProducts(query) {
+          if (this._hasLocalMediaApi()) {
+            try {
+              const ctrl = new AbortController();
+              const t = setTimeout(() => ctrl.abort(), 2400);
+              const r = await fetch('/api/media', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'products', query, limit: 5 }),
+                signal: ctrl.signal
+              });
+              clearTimeout(t);
+              if (r && r.ok) {
+                const j = await r.json();
+                if (j && Array.isArray(j.products) && j.products.length) return j.products;
+              }
+            } catch (e) { }
+          }
+          return [];
+        },
+
+        async fetchDistinctProductGallery(query) {
+          const low = String(query || '').toLowerCase();
+          let queries = [];
+          if (/laptop|macbook|notebook|programming|coding/i.test(low)) {
+            queries = ['MacBook Air', 'ThinkPad X1 Carbon', 'Dell XPS', 'Asus Zenbook'];
+          } else if (/phone|mobile|smartphone/i.test(low)) {
+            queries = ['iPhone 15', 'Samsung Galaxy S24', 'Google Pixel 8', 'OnePlus smartphone'];
+          } else if (/headphone|earbuds|airpods/i.test(low)) {
+            queries = ['Sony headphones', 'AirPods', 'Bose headphones', 'Sennheiser headphones'];
+          } else if (/shoe|sneaker/i.test(low)) {
+            queries = ['Running shoes', 'Nike Air Max', 'Adidas Ultraboost', 'ASICS running shoe'];
+          } else if (/shirt|jacket|hoodie|jeans/i.test(low)) {
+            queries = ['Dress shirt', 'Denim jacket', 'Polo shirt', 'Cotton t-shirt'];
+          } else {
+            queries = [query];
+          }
+          const batches = await Promise.all(queries.map(q => this.fetchImages(q, 2)));
+          const out = [];
+          const seen = new Set();
+          batches.forEach((arr, idx) => {
+            const first = (arr || []).find(img => img && img.thumb && !seen.has(img.thumb));
+            if (first) {
+              seen.add(first.thumb);
+              out.push({ ...first, modelHint: queries[idx] });
+            }
+          });
+          return out;
+        },
+
+        getDiagramTitle(kind) {
+          const titles = {
+            ai_architecture: 'AI System Architecture',
+            db_architecture: 'Database Architecture',
+            system_architecture: 'System / API Architecture',
+            bst: 'Binary Search Tree (BST)',
+            binary_tree: 'Binary Tree Structure',
+            stack: 'Stack (LIFO — Push & Pop)',
+            queue: 'Queue (FIFO — Enqueue & Dequeue)',
+            linked_list: 'Singly Linked List',
+            cpu_block: 'CPU Block Diagram',
+            ohms_circuit: "Ohm's Law Circuit Diagram",
+            photosynthesis: 'Photosynthesis Process',
+            human_heart: 'Human Heart Circulation Flow',
+            solar_system: 'Solar System Overview',
+            generic_flowchart: 'Concept Flowchart'
+          };
+          return titles[kind] || 'Technical Diagram';
+        },
+
+        buildDiagramSvg(kind, visualIntent = null, query = '', rawText = '') {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const seq = (visualIntent && Array.isArray(visualIntent.numbersSequence) && visualIntent.numbersSequence.length)
+            ? visualIntent.numbersSequence
+            : ((core && typeof core.parseInputSequence === 'function') ? core.parseInputSequence(`${query} ${rawText.slice(0, 260)}`) : []);
+          const defs = `<defs><marker id="cgArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker><marker id="cgArrowG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#00e676"/></marker></defs>`;
+          if (kind === 'bst' || kind === 'binary_tree') {
+            const bstNums = seq.length >= 2 ? seq : [50, 30, 70, 20, 40, 60, 80];
+            const tree = (core && typeof core.buildBstStructure === 'function') ? core.buildBstStructure(bstNums) : null;
+            if (tree && tree.nodes.length) {
+              const r = tree.nodes.length > 9 ? 14 : 17;
+              const fSize = tree.nodes.length > 9 ? 10.5 : 12;
+              const edgeSvg = tree.edges.map(e =>
+                `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${e.side === 'left' ? '#38bdf8' : '#00e676'}" stroke-width="1.9"/>`
+              ).join('');
+              const nodeSvg = tree.nodes.map(n => {
+                const isRoot = n.depth === 0;
+                const stroke = isRoot ? '#a78bfa' : (n.side === 'left' ? '#38bdf8' : '#00e676');
+                const fill = isRoot ? '#241e3b' : '#162032';
+                return `<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>` +
+                  `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="#fff" font-size="${fSize}" font-weight="700">${escapeHTML(String(n.val))}</text>`;
+              }).join('');
+              const footY = tree.svgHeight - 10;
+              return `<svg viewBox="0 0 ${tree.svgWidth} ${tree.svgHeight}" width="100%" height="${Math.min(270, tree.svgHeight)}" data-bst-seq="${escapeHTML(bstNums.join(','))}" data-bst-inorder="${escapeHTML(tree.inorder.join(','))}" data-bst-root="${tree.rootVal}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dynamic Binary Search Tree">` +
+                `<rect width="${tree.svgWidth}" height="${tree.svgHeight}" rx="10" fill="#12141a"/>${edgeSvg}${nodeSvg}` +
+                `<text x="${Math.round(tree.svgWidth / 2)}" y="${footY}" text-anchor="middle" fill="#94a3b8" font-size="9.5">Root: ${tree.rootVal} · Blue &lt; Parent · Green &gt;= Parent · Inorder: ${escapeHTML(tree.inorder.join(', '))}</text>` +
+                `</svg>`;
+            }
+          }
+          if (kind === 'ai_architecture') {
+            return `<svg viewBox="0 0 460 215" width="100%" height="200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AI System Architecture">
+              ${defs}
+              <rect width="460" height="215" rx="10" fill="#12141a"/>
+              <rect x="18" y="82" width="84" height="46" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+              <text x="60" y="102" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">User Input</text>
+              <text x="60" y="117" text-anchor="middle" fill="#94a3b8" font-size="9.5">Prompt / Media</text>
+              <line x1="102" y1="105" x2="128" y2="105" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>
+              <rect x="130" y="76" width="96" height="58" rx="8" fill="#1e293b" stroke="#a78bfa" stroke-width="1.6"/>
+              <text x="178" y="99" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Orchestrator</text>
+              <text x="178" y="114" text-anchor="middle" fill="#cbd5e1" font-size="9">Intent &amp; Tools</text>
+              <line x1="178" y1="76" x2="178" y2="46" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+              <rect x="115" y="12" width="126" height="32" rx="7" fill="#0f172a" stroke="#00e676" stroke-width="1.5"/>
+              <text x="178" y="32" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="600">RAG / Web Search</text>
+              <line x1="178" y1="134" x2="178" y2="165" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="115" y="167" width="126" height="32" rx="7" fill="#0f172a" stroke="#60a5fa" stroke-width="1.5"/>
+              <text x="178" y="187" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">Memory &amp; Context</text>
+              <line x1="226" y1="105" x2="254" y2="105" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>
+              <rect x="256" y="76" width="90" height="58" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.6"/>
+              <text x="301" y="99" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">LLM Engine</text>
+              <text x="301" y="114" text-anchor="middle" fill="#cbd5e1" font-size="9">Reasoning</text>
+              <line x1="346" y1="105" x2="368" y2="105" stroke="#00e676" stroke-width="1.8" marker-end="url(#cgArrowG)"/>
+              <rect x="370" y="82" width="74" height="46" rx="8" fill="#1e293b" stroke="#00e676" stroke-width="1.6"/>
+              <text x="407" y="102" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Response</text>
+              <text x="407" y="117" text-anchor="middle" fill="#94a3b8" font-size="9">UI &amp; Cards</text>
+            </svg>`;
+          }
+          if (kind === 'db_architecture') {
+            return `<svg viewBox="0 0 460 195" width="100%" height="185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Database Architecture">
+              ${defs}
+              <rect width="460" height="195" rx="10" fill="#12141a"/>
+              <rect x="16" y="68" width="78" height="48" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+              <text x="55" y="96" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Client App</text>
+              <line x1="94" y1="92" x2="118" y2="92" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="120" y="54" width="105" height="76" rx="8" fill="#1e293b" stroke="#a78bfa" stroke-width="1.6"/>
+              <text x="172" y="80" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Query Engine</text>
+              <text x="172" y="97" text-anchor="middle" fill="#cbd5e1" font-size="9">Parser + Planner</text>
+              <text x="172" y="112" text-anchor="middle" fill="#94a3b8" font-size="9">Optimizer</text>
+              <line x1="225" y1="92" x2="249" y2="92" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="251" y="54" width="98" height="76" rx="8" fill="#1e293b" stroke="#00e676" stroke-width="1.6"/>
+              <text x="300" y="80" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Storage Engine</text>
+              <text x="300" y="97" text-anchor="middle" fill="#cbd5e1" font-size="9">Buffer Pool</text>
+              <text x="300" y="112" text-anchor="middle" fill="#94a3b8" font-size="9">TXN &amp; Locks</text>
+              <line x1="349" y1="92" x2="371" y2="92" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+              <rect x="373" y="64" width="72" height="56" rx="8" fill="#0f172a" stroke="#f59e0b" stroke-width="1.6"/>
+              <text x="409" y="89" text-anchor="middle" fill="#fcd34d" font-size="10.5" font-weight="600">Disk/WAL</text>
+              <text x="409" y="105" text-anchor="middle" fill="#94a3b8" font-size="9">B-Tree Data</text>
+            </svg>`;
+          }
+          if (kind === 'cpu_block') {
+            return `<svg viewBox="0 0 440 205" width="100%" height="190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CPU Block Diagram">
+              ${defs}
+              <rect width="440" height="205" rx="10" fill="#12141a"/>
+              <rect x="14" y="76" width="74" height="44" rx="7" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="51" y="102" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Input</text>
+              <line x1="88" y1="98" x2="112" y2="98" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="114" y="20" width="210" height="120" rx="10" fill="#0f172a" stroke="#a78bfa" stroke-width="1.6" stroke-dasharray="4 3"/>
+              <text x="219" y="38" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">CPU</text>
+              <rect x="128" y="48" width="84" height="36" rx="6" fill="#1e293b" stroke="#60a5fa"/><text x="170" y="70" text-anchor="middle" fill="#fff" font-size="10.5">Control Unit</text>
+              <rect x="226" y="48" width="84" height="36" rx="6" fill="#1e293b" stroke="#00e676"/><text x="268" y="70" text-anchor="middle" fill="#fff" font-size="10.5">ALU</text>
+              <rect x="150" y="96" width="138" height="32" rx="6" fill="#1e293b" stroke="#f59e0b"/><text x="219" y="116" text-anchor="middle" fill="#fcd34d" font-size="10">Registers (PC, IR, ACC)</text>
+              <line x1="219" y1="140" x2="219" y2="162" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+              <rect x="148" y="164" width="142" height="30" rx="7" fill="#1e293b" stroke="#38bdf8"/><text x="219" y="183" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="600">Main Memory (RAM)</text>
+              <line x1="324" y1="98" x2="348" y2="98" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+              <rect x="350" y="76" width="76" height="44" rx="7" fill="#1e293b" stroke="#00e676" stroke-width="1.5"/>
+              <text x="388" y="102" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">Output</text>
+            </svg>`;
+          }
+          if (kind === 'ohms_circuit') {
+            return `<svg viewBox="0 0 400 185" width="100%" height="175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ohm's Law Circuit">
+              <rect width="400" height="185" rx="10" fill="#12141a"/>
+              <rect x="75" y="40" width="250" height="105" rx="8" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
+              <rect x="46" y="72" width="58" height="40" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="1.8"/>
+              <text x="75" y="96" text-anchor="middle" fill="#fcd34d" font-size="12" font-weight="700">V (Battery)</text>
+              <rect x="160" y="22" width="80" height="34" rx="6" fill="#0f172a" stroke="#00e676" stroke-width="1.8"/>
+              <text x="200" y="43" text-anchor="middle" fill="#6ee7b7" font-size="11.5" font-weight="700">Resistor (R)</text>
+              <circle cx="325" cy="92" r="18" fill="#0f172a" stroke="#a78bfa" stroke-width="1.8"/>
+              <text x="325" y="96" text-anchor="middle" fill="#e9d5ff" font-size="12" font-weight="700">A</text>
+              <text x="200" y="100" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">V = I × R</text>
+              <text x="200" y="120" text-anchor="middle" fill="#94a3b8" font-size="10.5">Current I flows (+ to −)</text>
+            </svg>`;
+          }
+          if (kind === 'stack') {
+            return `<svg viewBox="0 0 380 185" width="100%" height="175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stack LIFO">
+              ${defs}
+              <rect width="380" height="185" rx="10" fill="#12141a"/>
+              <rect x="145" y="44" width="90" height="122" fill="none" stroke="#475569" stroke-width="2" rx="4"/>
+              <rect x="151" y="132" width="78" height="28" rx="4" fill="#1e293b" stroke="#60a5fa"/><text x="190" y="150" text-anchor="middle" fill="#fff" font-size="11">10</text>
+              <rect x="151" y="98" width="78" height="28" rx="4" fill="#1e293b" stroke="#38bdf8"/><text x="190" y="116" text-anchor="middle" fill="#fff" font-size="11">20</text>
+              <rect x="151" y="64" width="78" height="28" rx="4" fill="#1e293b" stroke="#00e676"/><text x="190" y="82" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700">30 (TOP)</text>
+              <text x="86" y="74" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">PUSH ↓</text>
+              <line x1="112" y1="68" x2="145" y2="68" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>
+              <text x="294" y="74" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">POP ↑</text>
+              <line x1="235" y1="68" x2="268" y2="68" stroke="#00e676" stroke-width="1.8" marker-end="url(#cgArrowG)"/>
+            </svg>`;
+          }
+          if (kind === 'queue') {
+            return `<svg viewBox="0 0 420 150" width="100%" height="145" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Queue FIFO">
+              ${defs}
+              <rect width="420" height="150" rx="10" fill="#12141a"/>
+              <text x="54" y="78" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="700">DEQUEUE ←</text>
+              <rect x="108" y="48" width="60" height="44" rx="6" fill="#1e293b" stroke="#00e676"/><text x="138" y="74" text-anchor="middle" fill="#fff" font-size="12">10</text>
+              <rect x="176" y="48" width="60" height="44" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="206" y="74" text-anchor="middle" fill="#fff" font-size="12">20</text>
+              <rect x="244" y="48" width="60" height="44" rx="6" fill="#1e293b" stroke="#a78bfa"/><text x="274" y="74" text-anchor="middle" fill="#fff" font-size="12">30</text>
+              <text x="362" y="78" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">← ENQUEUE</text>
+              <text x="138" y="114" text-anchor="middle" fill="#6ee7b7" font-size="10">Front</text>
+              <text x="274" y="114" text-anchor="middle" fill="#c4b5fd" font-size="10">Rear</text>
+            </svg>`;
+          }
+          if (kind === 'linked_list') {
+            const vals = seq.length >= 2 ? seq.slice(0, 8) : [10, 20, 30];
+            const svgW = Math.max(380, 118 + vals.length * 98);
+            const nodeEls = vals.map((v, idx) => {
+              const x = 76 + idx * 96;
+              const isLast = idx === vals.length - 1;
+              const arrowX = x + 68;
+              return `<rect x="${x}" y="44" width="68" height="40" rx="6" fill="#1e293b" stroke="${idx === 0 ? '#00e676' : '#38bdf8'}"/>` +
+                `<text x="${x + 23}" y="68" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">${escapeHTML(String(v))}</text>` +
+                `<line x1="${x + 46}" y1="44" x2="${x + 46}" y2="84" stroke="#38bdf8" stroke-opacity="0.7"/>` +
+                `<text x="${x + 57}" y="68" text-anchor="middle" fill="#94a3b8" font-size="10">${isLast ? '×' : '•'}</text>` +
+                `<line x1="${arrowX}" y1="64" x2="${arrowX + 24}" y2="64" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>`;
+            }).join('');
+            const nullX = 76 + vals.length * 96 + 10;
+            return `<svg viewBox="0 0 ${svgW} 135" width="100%" height="130" data-ll-seq="${escapeHTML(vals.join(','))}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dynamic Linked List">` +
+              `${defs}<rect width="${svgW}" height="135" rx="10" fill="#12141a"/>` +
+              `<text x="20" y="68" fill="#00e676" font-size="11" font-weight="700">HEAD</text>` +
+              `<line x1="54" y1="64" x2="72" y2="64" stroke="#00e676" stroke-width="1.8" marker-end="url(#cgArrowG)"/>` +
+              `${nodeEls}<text x="${nullX}" y="68" fill="#f87171" font-size="11" font-weight="700">NULL</text></svg>`;
+          }
+          if (kind === 'sorting') {
+            const vals = seq.length >= 2 ? seq.slice(0, 8) : [64, 34, 25, 12, 22, 11];
+            const maxV = Math.max(...vals.map(Math.abs), 1);
+            const svgW = Math.max(360, 44 + vals.length * 52);
+            const bars = vals.map((v, i) => {
+              const h = Math.max(18, Math.round((Math.abs(v) / maxV) * 84));
+              const x = 24 + i * 52;
+              const y = 114 - h;
+              return `<rect x="${x}" y="${y}" width="36" height="${h}" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>` +
+                `<text x="${x + 18}" y="${y - 5}" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="700">${v}</text>` +
+                `<text x="${x + 18}" y="130" text-anchor="middle" fill="#64748b" font-size="9">[${i}]</text>`;
+            }).join('');
+            return `<svg viewBox="0 0 ${svgW} 145" width="100%" height="140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sorting Visualization"><rect width="${svgW}" height="145" rx="10" fill="#12141a"/>${bars}</svg>`;
+          }
+          if (kind === 'uml_class') {
+            return `<svg viewBox="0 0 430 185" width="100%" height="175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Inheritance UML Class Diagram">` +
+              `${defs}<rect width="430" height="185" rx="10" fill="#12141a"/>` +
+              `<rect x="135" y="16" width="160" height="58" rx="7" fill="#1e293b" stroke="#a78bfa" stroke-width="1.8"/>` +
+              `<text x="215" y="34" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">Parent / Base Class</text>` +
+              `<line x1="135" y1="42" x2="295" y2="42" stroke="#a78bfa" stroke-opacity="0.5"/>` +
+              `<text x="215" y="60" text-anchor="middle" fill="#cbd5e1" font-size="9.5">+ sharedFields(), + baseMethod()</text>` +
+              `<line x1="215" y1="108" x2="215" y2="76" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>` +
+              `<rect x="35" y="110" width="160" height="56" rx="7" fill="#162032" stroke="#38bdf8" stroke-width="1.6"/>` +
+              `<text x="115" y="130" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700">ChildClassA extends Base</text>` +
+              `<text x="115" y="150" text-anchor="middle" fill="#cbd5e1" font-size="9.5">+ specializedMethodA()</text>` +
+              `<rect x="235" y="110" width="160" height="56" rx="7" fill="#162032" stroke="#00e676" stroke-width="1.6"/>` +
+              `<text x="315" y="130" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">ChildClassB extends Base</text>` +
+              `<text x="315" y="150" text-anchor="middle" fill="#cbd5e1" font-size="9.5">+ specializedMethodB()</text>` +
+              `<line x1="115" y1="110" x2="215" y2="92" stroke="#38bdf8" stroke-width="1.4"/>` +
+              `<line x1="315" y1="110" x2="215" y2="92" stroke="#00e676" stroke-width="1.4"/></svg>`;
+          }
+          if (kind === 'photosynthesis') {
+            return `<svg viewBox="0 0 430 175" width="100%" height="165" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Photosynthesis">
+              ${defs}
+              <rect width="430" height="175" rx="10" fill="#12141a"/>
+              <rect x="16" y="24" width="105" height="34" rx="6" fill="#1e293b" stroke="#f59e0b"/><text x="68" y="45" text-anchor="middle" fill="#fcd34d" font-size="10.5" font-weight="600">Sunlight Energy</text>
+              <rect x="16" y="70" width="105" height="34" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="68" y="91" text-anchor="middle" fill="#93c5fd" font-size="10.5">Carbon Dioxide (CO₂)</text>
+              <rect x="16" y="116" width="105" height="34" rx="6" fill="#1e293b" stroke="#60a5fa"/><text x="68" y="137" text-anchor="middle" fill="#bfdbfe" font-size="10.5">Water (H₂O)</text>
+              <line x1="121" y1="87" x2="152" y2="87" stroke="#00e676" stroke-width="1.8" marker-end="url(#cgArrowG)"/>
+              <ellipse cx="215" cy="87" rx="58" ry="42" fill="#064e3b" stroke="#00e676" stroke-width="2"/>
+              <text x="215" y="83" text-anchor="middle" fill="#ecfdf5" font-size="11.5" font-weight="700">Chloroplast</text>
+              <text x="215" y="100" text-anchor="middle" fill="#6ee7b7" font-size="9.5">Chlorophyll</text>
+              <line x1="273" y1="72" x2="306" y2="58" stroke="#00e676" stroke-width="1.8" marker-end="url(#cgArrowG)"/>
+              <line x1="273" y1="102" x2="306" y2="116" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#cgArrow)"/>
+              <rect x="308" y="38" width="106" height="36" rx="6" fill="#1e293b" stroke="#00e676"/><text x="361" y="60" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="600">Glucose (C₆H₁₂O₆)</text>
+              <rect x="308" y="98" width="106" height="36" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="361" y="120" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="600">Oxygen (O₂)</text>
+            </svg>`;
+          }
+          if (kind === 'human_heart') {
+            return `<svg viewBox="0 0 420 185" width="100%" height="175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Human Heart Four Chambers">
+              ${defs}
+              <rect width="420" height="185" rx="10" fill="#12141a"/>
+              <rect x="108" y="24" width="98" height="60" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+              <text x="157" y="50" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700">Right Atrium</text>
+              <text x="157" y="66" text-anchor="middle" fill="#94a3b8" font-size="9">Deoxygenated</text>
+              <rect x="108" y="98" width="98" height="60" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="157" y="124" text-anchor="middle" fill="#bfdbfe" font-size="10.5" font-weight="700">Right Ventricle</text>
+              <text x="157" y="140" text-anchor="middle" fill="#94a3b8" font-size="9">→ To Lungs</text>
+              <rect x="216" y="24" width="98" height="60" rx="8" fill="#3b1822" stroke="#f87171" stroke-width="1.6"/>
+              <text x="265" y="50" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="700">Left Atrium</text>
+              <text x="265" y="66" text-anchor="middle" fill="#fda4af" font-size="9">Oxygenated</text>
+              <rect x="216" y="98" width="98" height="60" rx="8" fill="#3b1822" stroke="#ef4444" stroke-width="1.8"/>
+              <text x="265" y="124" text-anchor="middle" fill="#fecaca" font-size="10.5" font-weight="700">Left Ventricle</text>
+              <text x="265" y="140" text-anchor="middle" fill="#fda4af" font-size="9">→ To Body (Aorta)</text>
+            </svg>`;
+          }
+          if (kind === 'solar_system') {
+            return `<svg viewBox="0 0 440 150" width="100%" height="145" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Solar System">
+              <rect width="440" height="150" rx="10" fill="#0b0f17"/>
+              <circle cx="38" cy="75" r="24" fill="#f59e0b"/><text x="38" y="114" text-anchor="middle" fill="#fcd34d" font-size="9">Sun</text>
+              <circle cx="88" cy="75" r="4" fill="#9ca3af"/><text x="88" y="96" text-anchor="middle" fill="#cbd5e1" font-size="8">Merc</text>
+              <circle cx="122" cy="75" r="6" fill="#eab308"/><text x="122" y="96" text-anchor="middle" fill="#cbd5e1" font-size="8">Venus</text>
+              <circle cx="160" cy="75" r="7" fill="#3b82f6"/><text x="160" y="96" text-anchor="middle" fill="#93c5fd" font-size="8">Earth</text>
+              <circle cx="198" cy="75" r="5" fill="#ef4444"/><text x="198" y="96" text-anchor="middle" fill="#cbd5e1" font-size="8">Mars</text>
+              <circle cx="248" cy="75" r="14" fill="#d97706"/><text x="248" y="106" text-anchor="middle" fill="#fde68a" font-size="8.5">Jupiter</text>
+              <ellipse cx="304" cy="75" rx="19" ry="5" fill="none" stroke="#fcd34d" stroke-width="1.5"/>
+              <circle cx="304" cy="75" r="10" fill="#ca8a04"/><text x="304" y="106" text-anchor="middle" fill="#fde68a" font-size="8.5">Saturn</text>
+              <circle cx="358" cy="75" r="8" fill="#06b6d4"/><text x="358" y="99" text-anchor="middle" fill="#a5f3fc" font-size="8">Uranus</text>
+              <circle cx="404" cy="75" r="8" fill="#2563eb"/><text x="404" y="99" text-anchor="middle" fill="#93c5fd" font-size="8">Neptune</text>
+            </svg>`;
+          }
+          const isSys = kind === 'system_architecture';
+          const n1 = isSys ? 'Client' : 'Start / Input';
+          const n2 = isSys ? 'API Gateway' : 'Process / Logic';
+          const n3 = isSys ? 'Services' : 'Decision / Check';
+          const n4 = isSys ? 'Database' : 'Output';
+          return `<svg viewBox="0 0 440 140" width="100%" height="135" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHTML(this.getDiagramTitle(kind))}">
+            ${defs}
+            <rect width="440" height="140" rx="10" fill="#12141a"/>
+            <rect x="16" y="48" width="84" height="44" rx="8" fill="#1e293b" stroke="#38bdf8"/><text x="58" y="74" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">${n1}</text>
+            <line x1="100" y1="70" x2="122" y2="70" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+            <rect x="124" y="48" width="90" height="44" rx="8" fill="#1e293b" stroke="#a78bfa"/><text x="169" y="74" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">${n2}</text>
+            <line x1="214" y1="70" x2="236" y2="70" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+            <rect x="238" y="48" width="90" height="44" rx="8" fill="#1e293b" stroke="#00e676"/><text x="283" y="74" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">${n3}</text>
+            <line x1="328" y1="70" x2="350" y2="70" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+            <rect x="352" y="48" width="74" height="44" rx="8" fill="#1e293b" stroke="#f59e0b"/><text x="389" y="74" text-anchor="middle" fill="#fcd34d" font-size="10.5" font-weight="600">${n4}</text>
+          </svg>`;
+        },
+
+        buildDiagramCardHtml(kind, customTitle = '', customSvg = '', rawMermaid = '', visualIntent = null, query = '', rawText = '') {
+          const title = customTitle || this.getDiagramTitle(kind);
+          const svg = customSvg || this.buildDiagramSvg(kind, visualIntent, query, rawText);
+          const mAttr = rawMermaid ? ` data-mermaid-src="${escapeHTML(rawMermaid)}"` : '';
+          return `<div class="cogni-diagram-card" data-diagram-kind="${escapeHTML(kind || 'diagram')}" data-diagram-title="${escapeHTML(title)}"${mAttr}>` +
+            `<div class="cogni-diagram-stage"><div class="cogni-diagram-zoom-inner">${svg}</div></div>` +
+          `</div>`;
+        },
+
+        extractChartSvgFromText(rawText) {
+          const pts = [];
+          const lines = String(rawText || '').split('\n');
+          for (const line of lines) {
+            const m = line.match(/^\|\s*([^|]{2,26})\s*\|\s*(\d+(?:\.\d+)?)\s*(?:%|kg|km|ms|s|pts|offers)?\s*\|/i);
+            if (m && !/^(?:feature|metric|name|category|---)/i.test(m[1].trim())) {
+              pts.push({ label: m[1].trim(), val: Number(m[2]) });
+            }
+          }
+          if (pts.length < 2) return null;
+          const sliced = pts.slice(0, 6);
+          const maxV = Math.max(...sliced.map(p => p.val), 1);
+          const bars = sliced.map((p, i) => {
+            const x = 36 + i * 64;
+            const h = Math.max(8, Math.round((p.val / maxV) * 96));
+            const y = 122 - h;
+            return `<rect x="${x}" y="${y}" width="38" height="${h}" rx="4" fill="#38bdf8"/>` +
+              `<text x="${x + 19}" y="${y - 5}" text-anchor="middle" fill="#e2e8f0" font-size="9.5">${p.val}</text>` +
+              `<text x="${x + 19}" y="138" text-anchor="middle" fill="#94a3b8" font-size="8.5">${escapeHTML(p.label.slice(0, 9))}</text>`;
+          }).join('');
+          return `<svg viewBox="0 0 430 155" width="100%" height="150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Data Bar Chart"><rect width="430" height="155" rx="10" fill="#12141a"/>${bars}</svg>`;
+        },
+
+        extractProductCardsFromText(rawText, images = [], apiProducts = []) {
+          if (Array.isArray(apiProducts) && apiProducts.length) {
+            return apiProducts.slice(0, 5);
+          }
+          const products = [];
+          const seen = new Set();
+          const usedImgs = new Set();
+          const lines = String(rawText || '').split('\n');
+          const brandRe = /\b(Apple|MacBook|Lenovo|ThinkPad|IdeaPad|Yoga|Dell|XPS|Inspiron|Latitude|HP|Victus|Pavilion|Envy|Spectre|Asus|Zenbook|VivoBook|ROG|Acer|Swift|Aspire|MSI|Samsung|Sony|Bose|Sennheiser|Pixel|OnePlus|Nike|Adidas|ASICS|Puma|Reebok|Framework|Razer|Logitech)\b/i;
+          const marketRe = /\b(Amazon(?:\.in|\.com)?|Flipkart|Myntra|Croma|Reliance Digital)\b/i;
+          const isApparel = /\b(shoe|shoes|sneaker|shirt|shirts|jacket|hoodie|jeans)\b/i.test(rawText);
+          const pickMarketplace = (lineTxt, idx) => {
+            const m = lineTxt.match(marketRe);
+            if (m) return m[1];
+            const stores = isApparel ? ['Myntra', 'Amazon', 'Flipkart'] : ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital'];
+            return stores[idx % stores.length];
+          };
+          const buildMarketUrl = (market, model) => {
+            const lowM = market.toLowerCase();
+            if (lowM.includes('flipkart')) return `https://www.flipkart.com/search?q=${encodeURIComponent(model)}`;
+            if (lowM.includes('myntra')) return `https://www.myntra.com/${encodeURIComponent(model.toLowerCase().replace(/\s+/g, '-'))}`;
+            if (lowM.includes('croma')) return `https://www.croma.com/searchB?q=${encodeURIComponent(model)}`;
+            if (lowM.includes('reliance')) return `https://www.reliancedigital.in/search?q=${encodeURIComponent(model)}`;
+            return `https://www.amazon.in/s?k=${encodeURIComponent(model)}`;
+          };
+
+          const pickImage = (modelName, idx) => {
+            const words = modelName.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+            let best = images.find(img => img.thumb && !usedImgs.has(img.thumb) && words.some(w => `${img.title} ${img.modelHint || ''}`.toLowerCase().includes(w)));
+            if (!best) best = images.find(img => img.thumb && !usedImgs.has(img.thumb)) || images[idx % Math.max(1, images.length)] || null;
+            if (best && best.thumb) usedImgs.add(best.thumb);
+            return best;
+          };
+
+          for (const line of lines) {
+            if (products.length >= 5) break;
+            const trimmed = line.trim();
+            if (!trimmed || /^\|?\s*[-:| ]+\s*$/.test(trimmed)) continue;
+            let rawName = '';
+            let rest = '';
+            let price = '';
+            if (/^\|/.test(trimmed)) {
+              const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim().replace(/\*+/g, ''));
+              if (cells.length >= 2 && !/^(?:category|model|laptop|product|name|brand|device)$/i.test(cells[0])) {
+                const brandIdx = cells.findIndex(c => brandRe.test(c));
+                if (brandIdx !== -1) {
+                  rawName = cells[brandIdx];
+                  const priceCell = cells.find(c => /(?:[$₹€£]\s?\d|~\s*[$₹€£]\d)/i.test(c));
+                  if (priceCell) price = priceCell.trim();
+                  rest = cells.filter((_, ci) => ci !== brandIdx).slice(0, 5).join(' · ');
+                }
+              }
+            } else {
+              const mBold = trimmed.match(/^(?:(?:#{1,4}\s*)?(?:\d+[.)]\s*|[-•*]\s*)?)\*\*([^*\n]{4,60})\*\*(.*)$/);
+              if (mBold) {
+                rawName = mBold[1].replace(/[:\-–|]+$/, '').trim();
+                rest = String(mBold[2] || '').replace(/\|/g, ' · ').trim();
+              }
+            }
+            if (!rawName || /^(?:next step|summary|note|why|verdict|key|best for|comparison|quick|overview|tips|criteria|how to|category)/i.test(rawName)) continue;
+            if (!brandRe.test(rawName + ' ' + rest)) continue;
+            const low = rawName.toLowerCase();
+            if (seen.has(low)) continue;
+            seen.add(low);
+            const brandMatch = (rawName + ' ' + rest).match(brandRe);
+            const priceMatch = price || (rest.match(/(?:[$₹€£]\s?\d[\d,.]*(?:\s*[-–]\s*[$₹€£]?\d[\d,.]*)?)/) || [])[0] || '';
+            const ratingMatch = (rest.match(/\b([345]\.\d)\s*(?:★|stars?|\/\s*5)\b/i) || [])[1] || '';
+            const discountMatch = (rest.match(/\b(\d{1,2}%\s*off)\b/i) || [])[1] || '';
+            const marketplace = pickMarketplace(rest, products.length);
+            const matchedImg = pickImage(rawName, products.length);
+            const gallery = matchedImg ? [matchedImg.orig || matchedImg.thumb] : [];
+            images.forEach(im => { if (im && im.orig && gallery.length < 3 && !gallery.includes(im.orig) && rawName.toLowerCase().includes((im.title || '').toLowerCase().split(' ')[0])) gallery.push(im.orig); });
+            products.push({
+              name: rawName,
+              brand: brandMatch ? brandMatch[1] : 'Verified',
+              price: priceMatch || 'Check live price',
+              rating: ratingMatch,
+              discount: discountMatch,
+              marketplace,
+              spec: rest.replace(/^[:\s\-–·]+/, '').slice(0, 140) || 'Verified model listing',
+              thumb: matchedImg ? matchedImg.thumb : '',
+              gallery,
+              sourceUrl: buildMarketUrl(marketplace, rawName)
+            });
+          }
+
+          // Honest visual model fallback if live search text didn't enumerate rows yet (uses genuine verified Wikimedia model entries + live marketplace search links, never fake prices!)
+          if (!products.length && Array.isArray(images) && images.length) {
+            images.slice(0, 4).forEach((im, idx) => {
+              const titleName = im.modelHint || im.title || 'Featured Model';
+              const bm = titleName.match(brandRe);
+              const marketplace = pickMarketplace(titleName, idx);
+              products.push({
+                name: titleName,
+                brand: bm ? bm[1] : 'Featured',
+                price: 'Check live price',
+                rating: '',
+                discount: '',
+                marketplace,
+                spec: im.attribution || 'Verified product line',
+                thumb: im.thumb,
+                gallery: [im.orig || im.thumb],
+                sourceUrl: buildMarketUrl(marketplace, titleName)
+              });
+            });
+          }
+          return products;
+        },
+
+        buildImageCarouselHtml(images, groupId) {
+          if (!Array.isArray(images) || !images.length) return '';
+          const cards = images.slice(0, 5).map((img, idx) =>
+            `<div class="cogni-visual-img-card" title="${escapeHTML(img.title)}" data-lightbox-group="${escapeHTML(groupId)}" data-lb-idx="${idx}" data-full-src="${escapeHTML(img.orig || img.thumb)}" data-caption="${escapeHTML(img.title)}" data-source-url="${escapeHTML(img.sourceUrl || '')}" data-attribution="${escapeHTML([img.attribution, img.retrievedAt ? 'Verified ' + img.retrievedAt : ''].filter(Boolean).join(' · '))}">` +
+              `<img class="cogni-visual-thumb" src="${escapeHTML(img.thumb)}" alt="${escapeHTML(img.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cogni-visual-img-card').style.display='none'">` +
+            `</div>`
+          ).join('');
+          return `<div class="cogni-visual-carousel" data-lightbox-group="${escapeHTML(groupId)}">${cards}</div>`;
+        },
+
+        buildProductCarouselHtml(products, groupId) {
+          if (!Array.isArray(products) || !products.length) return '';
+          const cards = products.map((p, idx) => {
+            const payload = escapeHTML(JSON.stringify(p));
+            const imgHtml = p.thumb
+              ? `<img src="${escapeHTML(p.thumb)}" alt="${escapeHTML(p.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`
+              : `<span style="color:#64748b;font-size:11px;font-weight:600;">${escapeHTML(p.brand)}</span>`;
+            const discountHtml = p.discount ? `<span class="cogni-product-discount">${escapeHTML(p.discount)}</span>` : '';
+            const ratingHtml = p.rating ? `<div class="cogni-product-rating">★ ${escapeHTML(p.rating)}</div>` : '';
+            return `<div class="cogni-product-card" data-product-group="${escapeHTML(groupId)}" data-product-idx="${idx}" data-product-payload="${payload}">` +
+              `<div class="cogni-product-img-wrap">${imgHtml}</div>` +
+              `<div class="cogni-product-body">` +
+                `<div class="cogni-product-brand-row"><span class="cogni-product-brand">${escapeHTML(p.brand)}</span><span class="cogni-product-market">${escapeHTML(p.marketplace || 'Store')}</span></div>` +
+                `<div class="cogni-product-name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>` +
+                `<div class="cogni-product-price-row"><span class="cogni-product-price">${escapeHTML(p.price)}</span>${discountHtml}</div>` +
+                ratingHtml +
+              `</div>` +
+            `</div>`;
+          }).join('');
+          return `<div class="cogni-visual-carousel">${cards}</div>`;
+        },
+
+        buildMapCardHtml(mapData, mapId) {
+          if (!mapData || !Array.isArray(mapData.markers) || !mapData.markers.length) return '';
+          const payload = escapeHTML(JSON.stringify({ markers: mapData.markers, route: mapData.route || null, title: mapData.title || '' }));
+          const m0 = mapData.markers[0];
+          const routeMeta = mapData.route ? `${mapData.route.distanceKm} km · ~${mapData.route.durationMin} min` : `${m0.lat.toFixed(4)}°, ${m0.lon.toFixed(4)}°`;
+          const fallbackPinSvg = `<svg viewBox="0 0 380 180" width="100%" height="100%" style="display:block;background:#0f172a;" xmlns="http://www.w3.org/2000/svg"><path d="M0 45 H380 M0 90 H380 M0 135 H380 M95 0 V180 M190 0 V180 M285 0 V180" stroke="rgba(148,163,184,0.12)" stroke-width="1"/><circle cx="190" cy="84" r="9" fill="#00e676"/><text x="190" y="112" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">${escapeHTML(mapData.title || m0.name)}</text><text x="190" y="129" text-anchor="middle" fill="#38bdf8" font-size="9.5">${escapeHTML(routeMeta)}</text></svg>`;
+          return `<div class="cogni-map-card" data-map-id="${escapeHTML(mapId)}" data-map-payload="${payload}">` +
+            `<div class="cogni-map-canvas" id="${escapeHTML(mapId)}" data-map-payload="${payload}">${fallbackPinSvg}</div>` +
+            `<div class="cogni-map-meta"><span>📍 ${escapeHTML(m0.name)}</span><span>${escapeHTML(routeMeta)}</span></div>` +
+          `</div>`;
+        },
+
+        renderVisualsInlineHtml(safeBodyHtml, visualBundle, visualIntent, rawText = '') {
+          if (!visualBundle || !visualIntent || !visualIntent.needsVisuals || visualIntent.isPlainTheoryOnly) {
+            return safeBodyHtml;
+          }
+          const uid = Date.now().toString(36) + Math.floor(Math.random() * 999);
+          const blocks = [];
+          if (visualIntent.wantsProducts) {
+            const prods = this.extractProductCardsFromText(rawText, visualBundle.images || [], visualBundle.products || []);
+            if (prods.length) blocks.push(this.buildProductCarouselHtml(prods, `lb-prod-${uid}`));
+            else if (visualBundle.images && visualBundle.images.length) blocks.push(this.buildImageCarouselHtml(visualBundle.images, `lb-img-${uid}`));
+          } else if (visualBundle.images && visualBundle.images.length) {
+            blocks.push(this.buildImageCarouselHtml(visualBundle.images, `lb-img-${uid}`));
+          }
+          if (visualBundle.diagram && !/class="cogni-diagram-card"/i.test(safeBodyHtml)) {
+            blocks.push(this.buildDiagramCardHtml(visualBundle.diagram.kind, visualBundle.diagram.title, '', '', visualBundle.diagram.visualIntent || visualIntent, visualBundle.diagram.query || '', rawText));
+          }
+          if (visualBundle.chart) {
+            const chartSvg = this.extractChartSvgFromText(rawText);
+            if (chartSvg) blocks.push(this.buildDiagramCardHtml('chart', 'Data Visualization Chart', chartSvg));
+          }
+          if (visualBundle.map) {
+            blocks.push(this.buildMapCardHtml(visualBundle.map, `cogniMap_${uid}`));
+          }
+          if (!blocks.length) return safeBodyHtml;
+
+          const firstSpacer = safeBodyHtml.indexOf('<div style="height:8px;"></div>');
+          if (firstSpacer > 30) {
+            const headPart = safeBodyHtml.slice(0, firstSpacer);
+            const tailPart = safeBodyHtml.slice(firstSpacer);
+            if (blocks.length > 1) {
+              const secondSpacer = tailPart.indexOf('<div style="height:8px;"></div>', 35);
+              if (secondSpacer > 35) {
+                return headPart + blocks[0] + tailPart.slice(0, secondSpacer) + blocks.slice(1).join('') + tailPart.slice(secondSpacer);
+              }
+            }
+            return headPart + blocks.join('') + tailPart;
+          }
+          return safeBodyHtml + blocks.join('');
+        },
+
+        ensureLightboxEl() {
+          if (typeof document === 'undefined') return null;
+          let el = document.getElementById('cogniVisualLightbox');
+          const host = document.getElementById('askCognispherePillDropdown') || document.body;
+          if (el) {
+            if (host && el.parentElement !== host) host.appendChild(el);
+            return el;
+          }
+          el = document.createElement('div');
+          el.id = 'cogniVisualLightbox';
+          el.className = 'cogni-lightbox-overlay';
+          if (host === document.body) el.style.position = 'fixed';
+          el.innerHTML = `<div class="cogni-lightbox-dialog">` +
+            `<div class="cogni-lightbox-topbar">` +
+              `<span class="cogni-lightbox-title">Preview</span>` +
+              `<div class="cogni-lightbox-controls">` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="prev" title="Previous">‹</button>` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="next" title="Next">›</button>` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="zoomout" title="Zoom out">−</button>` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="zoomin" title="Zoom in">+</button>` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="dlsvg" title="Download SVG">⬇</button>` +
+                `<button type="button" class="cogni-lb-btn" data-lb-act="close" title="Close">✕</button>` +
+              `</div>` +
+            `</div>` +
+            `<div class="cogni-lightbox-stage"></div>` +
+            `<div class="cogni-lightbox-foot"><span class="cogni-lb-attr"></span><a class="cogni-lb-src-link" target="_blank" rel="noopener noreferrer">Open source ↗</a></div>` +
+          `</div>`;
+          el.addEventListener('click', (ev) => {
+            if (ev.target === el) { this.closeLightbox(); return; }
+            const galThumb = ev.target.closest('.cogni-lb-gal-thumb');
+            if (galThumb) {
+              this._lbState.galIdx = Number(galThumb.getAttribute('data-gal-idx') || '0');
+              this._lbState.zoom = 1;
+              this.renderLightboxStage();
+              return;
+            }
+            const btn = ev.target.closest('[data-lb-act]');
+            if (!btn) return;
+            const act = btn.getAttribute('data-lb-act');
+            if (act === 'close') this.closeLightbox();
+            else if (act === 'zoomin') this.stepLightboxZoom(0.25);
+            else if (act === 'zoomout') this.stepLightboxZoom(-0.25);
+            else if (act === 'prev') this.navLightbox(-1);
+            else if (act === 'next') this.navLightbox(1);
+            else if (act === 'dlsvg') {
+              const svgEl = el.querySelector('.cogni-lightbox-stage svg');
+              if (svgEl) {
+                const blob = new Blob([svgEl.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+                const u = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = u;
+                a.download = `${this._lbState.diagramKind || 'diagram'}.svg`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(u), 1500);
+              }
+            }
+          });
+          document.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Escape' && el.classList.contains('open')) this.closeLightbox();
+          });
+          host.appendChild(el);
+          return el;
+        },
+
+        renderLightboxStage() {
+          const el = this.ensureLightboxEl();
+          if (!el) return;
+          const mode = this._lbState.mode || 'image';
+          const stage = el.querySelector('.cogni-lightbox-stage');
+          const attrEl = el.querySelector('.cogni-lb-attr');
+          const linkEl = el.querySelector('.cogni-lb-src-link');
+          const prevBtn = el.querySelector('[data-lb-act="prev"]');
+          const nextBtn = el.querySelector('[data-lb-act="next"]');
+          const zInBtn = el.querySelector('[data-lb-act="zoomin"]');
+          const zOutBtn = el.querySelector('[data-lb-act="zoomout"]');
+          const dlBtn = el.querySelector('[data-lb-act="dlsvg"]');
+
+          prevBtn.style.display = 'none';
+          nextBtn.style.display = 'none';
+          dlBtn.style.display = 'none';
+          zInBtn.style.display = 'inline-flex';
+          zOutBtn.style.display = 'inline-flex';
+
+          if (mode === 'map') {
+            const mData = this._lbState.mapData;
+            el.querySelector('.cogni-lightbox-title').textContent = (mData && (mData.title || (mData.markers[0] && mData.markers[0].name))) || 'Interactive Map';
+            attrEl.textContent = mData && mData.route ? `${mData.route.distanceKm} km · ~${mData.route.durationMin} min` : 'OpenStreetMap';
+            linkEl.style.display = 'none';
+            stage.innerHTML = `<div class="cogni-lb-map-expanded" id="cogniLbMapCanvas"></div>`;
+            this.initLeafletInto(stage.querySelector('#cogniLbMapCanvas'), mData);
+            return;
+          }
+
+          if (mode === 'product') {
+            const p = this._lbState.product || {};
+            const gallery = Array.isArray(p.gallery) && p.gallery.length ? p.gallery : (p.thumb ? [p.thumb] : []);
+            const activeSrc = gallery[this._lbState.galIdx || 0] || p.thumb || '';
+            el.querySelector('.cogni-lightbox-title').textContent = p.name || 'Product Details';
+            attrEl.textContent = `Marketplace: ${p.marketplace || 'Online Store'}`;
+            if (p.sourceUrl) {
+              linkEl.href = p.sourceUrl;
+              linkEl.textContent = `Open on ${p.marketplace || 'Marketplace'} ↗`;
+              linkEl.style.display = 'inline';
+            } else {
+              linkEl.style.display = 'none';
+            }
+            const galStrip = gallery.length > 1
+              ? `<div class="cogni-lb-gallery-strip">${gallery.map((g, gi) => `<img class="cogni-lb-gal-thumb${gi === (this._lbState.galIdx || 0) ? ' active' : ''}" data-gal-idx="${gi}" src="${escapeHTML(g)}" alt="">`).join('')}</div>`
+              : '';
+            const mainImg = activeSrc ? `<img class="cogni-lb-main-img" src="${escapeHTML(activeSrc)}" alt="${escapeHTML(p.name)}" style="transform:scale(${this._lbState.zoom});">` : '';
+            stage.innerHTML = `${mainImg}${galStrip}` +
+              `<div class="cogni-lb-product-details">` +
+                `<div style="font-size:13.5px;font-weight:700;color:#fff;margin-bottom:4px;">${escapeHTML(p.name)}</div>` +
+                `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px;color:#93c5fd;font-size:11.5px;">` +
+                  `<span>Brand: <strong>${escapeHTML(p.brand || 'Verified')}</strong></span>` +
+                  `<span>Price: <strong>${escapeHTML(p.price || 'Check seller')}</strong></span>` +
+                  (p.rating ? `<span style="color:#fbbf24;">Rating: ★ ${escapeHTML(p.rating)}</span>` : '') +
+                  (p.discount ? `<span style="color:#34d399;">${escapeHTML(p.discount)}</span>` : '') +
+                `</div>` +
+                `<div style="color:#cbd5e1;">${escapeHTML(p.spec || '')}</div>` +
+              `</div>`;
+            return;
+          }
+
+          const item = this._lbState.items[this._lbState.idx];
+          if (!item) return;
+          el.querySelector('.cogni-lightbox-title').textContent = item.caption || 'Preview';
+          if (item.svgHtml) {
+            dlBtn.style.display = 'inline-flex';
+            stage.innerHTML = `<div style="width:94%;max-width:680px;transform:scale(${this._lbState.zoom});transform-origin:top center;transition:transform 0.16s ease;margin:auto;">${item.svgHtml}</div>`;
+          } else {
+            stage.innerHTML = `<img class="cogni-lb-main-img" src="${escapeHTML(item.src)}" alt="${escapeHTML(item.caption)}" style="transform:scale(${this._lbState.zoom});">`;
+          }
+          attrEl.textContent = item.attribution || '';
+          if (item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl)) {
+            linkEl.href = item.sourceUrl;
+            linkEl.textContent = 'Open source ↗';
+            linkEl.style.display = 'inline';
+          } else {
+            linkEl.style.display = 'none';
+          }
+          const hasMulti = this._lbState.items.length > 1;
+          prevBtn.style.display = hasMulti ? 'inline-flex' : 'none';
+          nextBtn.style.display = hasMulti ? 'inline-flex' : 'none';
+        },
+
+        _saveChatScroll() {
+          const chatBodyEl = typeof document !== 'undefined' ? document.getElementById('cogniAiChatBody') : null;
+          this._lbState.savedScroll = chatBodyEl ? chatBodyEl.scrollTop : 0;
+        },
+
+        openLightboxFromTrigger(triggerEl) {
+          if (!triggerEl) return;
+          this._saveChatScroll();
+          const group = triggerEl.getAttribute('data-lightbox-group');
+          const scope = triggerEl.closest('.cogni-msg-bubble') || document;
+          const siblings = group ? Array.from(scope.querySelectorAll(`[data-lightbox-group="${group}"]`)).filter(el => el.getAttribute('data-full-src')) : [triggerEl];
+          const items = siblings.map(el => ({
+            src: el.getAttribute('data-full-src') || '',
+            caption: el.getAttribute('data-caption') || '',
+            sourceUrl: el.getAttribute('data-source-url') || '',
+            attribution: el.getAttribute('data-attribution') || ''
+          })).filter(it => it.src);
+          if (!items.length) return;
+          const clickedIdx = Math.max(0, siblings.indexOf(triggerEl));
+          this._lbState = { ...this._lbState, mode: 'image', items, idx: clickedIdx, zoom: 1 };
+          const el = this.ensureLightboxEl();
+          this.renderLightboxStage();
+          el.classList.add('open');
+        },
+
+        openProductViewer(cardEl) {
+          if (!cardEl) return;
+          this._saveChatScroll();
+          try {
+            const p = JSON.parse(cardEl.getAttribute('data-product-payload') || '{}');
+            this._lbState = { ...this._lbState, mode: 'product', product: p, galIdx: 0, zoom: 1, items: [] };
+            const el = this.ensureLightboxEl();
+            this.renderLightboxStage();
+            el.classList.add('open');
+          } catch (e) { }
+        },
+
+        openMapViewer(mapCardEl) {
+          if (!mapCardEl) return;
+          this._saveChatScroll();
+          try {
+            const mapData = JSON.parse(mapCardEl.getAttribute('data-map-payload') || '{}');
+            this._lbState = { ...this._lbState, mode: 'map', mapData, zoom: 1, items: [] };
+            const el = this.ensureLightboxEl();
+            this.renderLightboxStage();
+            el.classList.add('open');
+          } catch (e) { }
+        },
+
+        openSvgLightbox(svgHtml, title = 'Diagram', kind = 'diagram') {
+          if (!svgHtml) return;
+          this._saveChatScroll();
+          this._lbState = { ...this._lbState, mode: 'diagram', diagramKind: kind, items: [{ svgHtml, caption: title, attribution: 'Interactive Diagram', sourceUrl: '' }], idx: 0, zoom: 1.05 };
+          const el = this.ensureLightboxEl();
+          this.renderLightboxStage();
+          el.classList.add('open');
+        },
+
+        stepLightboxZoom(delta) {
+          if (this._lbState.mode === 'map') {
+            const c = typeof document !== 'undefined' ? document.getElementById('cogniLbMapCanvas') : null;
+            const m = c && this._leafletMaps && this._leafletMaps.get(c);
+            if (m) { if (delta > 0) m.zoomIn(); else m.zoomOut(); }
+            return;
+          }
+          this._lbState.zoom = Math.max(0.6, Math.min(2.6, Number((this._lbState.zoom + delta).toFixed(2))));
+          this.renderLightboxStage();
+        },
+
+        navLightbox(dir) {
+          if (this._lbState.items.length < 2) return;
+          this._lbState.idx = (this._lbState.idx + dir + this._lbState.items.length) % this._lbState.items.length;
+          this._lbState.zoom = 1;
+          this.renderLightboxStage();
+        },
+
+        closeLightbox() {
+          if (typeof document === 'undefined') return;
+          const el = document.getElementById('cogniVisualLightbox');
+          if (el) el.classList.remove('open');
+          const chatBodyEl = document.getElementById('cogniAiChatBody');
+          if (chatBodyEl && typeof this._lbState.savedScroll === 'number') {
+            chatBodyEl.scrollTop = this._lbState.savedScroll;
+          }
+        },
+
+        async initLeafletInto(targetEl, data) {
+          if (!targetEl || !data || !Array.isArray(data.markers) || !data.markers.length) return;
+          const ok = await this.loadLeaflet();
+          if (!ok || !window.L) return;
+          try {
+            targetEl.innerHTML = '';
+            const map = window.L.map(targetEl, { zoomControl: false, attributionControl: true }).setView([data.markers[0].lat, data.markers[0].lon], 13);
+            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+            const pts = [];
+            data.markers.forEach(m => {
+              window.L.marker([m.lat, m.lon]).addTo(map).bindPopup(`<strong>${escapeHTML(m.name)}</strong>`);
+              pts.push([m.lat, m.lon]);
+            });
+            if (data.route && Array.isArray(data.route.coords) && data.route.coords.length > 1) {
+              const line = window.L.polyline(data.route.coords, { color: '#00e676', weight: 4 }).addTo(map);
+              map.fitBounds(line.getBounds(), { padding: [24, 24] });
+            } else if (data.markers.length === 1 && Array.isArray(data.markers[0].boundingbox) && data.markers[0].boundingbox.length === 4) {
+              const b = data.markers[0].boundingbox;
+              map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { padding: [16, 16], maxZoom: 15 });
+            } else if (pts.length > 1) {
+              map.fitBounds(pts, { padding: [26, 26] });
+            }
+            if (this._leafletMaps) this._leafletMaps.set(targetEl, map);
+            setTimeout(() => { try { map.invalidateSize(); } catch (e) { } }, 180);
+          } catch (e) { }
+        },
+
+        loadLeaflet() {
+          if (typeof window === 'undefined' || typeof document === 'undefined') return Promise.resolve(false);
+          if (window.L && typeof window.L.map === 'function') return Promise.resolve(true);
+          if (this._leafletLoader) return this._leafletLoader;
+          this._leafletLoader = new Promise(resolve => {
+            if (!document.getElementById('cogni-leaflet-css')) {
+              const link = document.createElement('link');
+              link.id = 'cogni-leaflet-css';
+              link.rel = 'stylesheet';
+              link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+              document.head.appendChild(link);
+            }
+            const s = document.createElement('script');
+            s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+            s.async = true;
+            const timer = setTimeout(() => resolve(false), 3800);
+            s.onload = () => { clearTimeout(timer); resolve(Boolean(window.L)); };
+            s.onerror = () => { clearTimeout(timer); resolve(false); };
+            document.head.appendChild(s);
+          });
+          return this._leafletLoader;
+        },
+
+        async hydrate(rootEl) {
+          if (typeof document === 'undefined') return;
+          const scope = rootEl || document;
+          const mapEls = Array.from(scope.querySelectorAll('.cogni-map-canvas[data-map-payload]')).filter(el => !el.dataset.mapInit);
+          if (mapEls.length) {
+            const ok = await this.loadLeaflet();
+            if (ok && window.L) {
+              mapEls.forEach(el => {
+                if (el.dataset.mapInit) return;
+                try {
+                  const data = JSON.parse(el.getAttribute('data-map-payload') || '{}');
+                  const markers = Array.isArray(data.markers) ? data.markers : [];
+                  if (!markers.length) return;
+                  el.dataset.mapInit = '1';
+                  el.innerHTML = '';
+                  const map = window.L.map(el, { zoomControl: false, attributionControl: true }).setView([markers[0].lat, markers[0].lon], 13);
+                  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+                  const pts = [];
+                  markers.forEach(m => {
+                    window.L.marker([m.lat, m.lon]).addTo(map).bindPopup(`<strong>${escapeHTML(m.name)}</strong>`);
+                    pts.push([m.lat, m.lon]);
+                  });
+                  if (data.route && Array.isArray(data.route.coords) && data.route.coords.length > 1) {
+                    const line = window.L.polyline(data.route.coords, { color: '#00e676', weight: 4 }).addTo(map);
+                    map.fitBounds(line.getBounds(), { padding: [24, 24] });
+                  } else if (markers.length === 1 && Array.isArray(markers[0].boundingbox) && markers[0].boundingbox.length === 4) {
+                    const b = markers[0].boundingbox;
+                    map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { padding: [16, 16], maxZoom: 15 });
+                  } else if (pts.length > 1) {
+                    map.fitBounds(pts, { padding: [26, 26] });
+                  }
+                  if (this._leafletMaps) this._leafletMaps.set(el, map);
+                  setTimeout(() => { try { map.invalidateSize(); } catch (e) { } }, 160);
+                } catch (e) { }
+              });
+            }
+          }
+        }
+      };
+      if (typeof window !== 'undefined') window.CogniVisualEngine = CogniVisualEngine;
+
       const CogniMultiBrain = {
         formatAnswerHtml(title, bullets, relatedPages = [], prefixHtml = '') {
           const bulletsHtml = bullets
@@ -6369,10 +7673,17 @@
           };
           const codeBlocks = [];
           let work = cleanRaw.replace(/```([a-zA-Z0-9_+#.-]+)?\n?([\s\S]*?)```/g, (_, lang, code, offset) => {
-            const token = `@@COGNICODE_${codeBlocks.length}@@`;
             const rawCode = String(code || '').replace(/^\n+|\n+$/g, '');
             const rawLang = (lang || 'CODE').trim().toUpperCase();
             const lowLang = rawLang.toLowerCase();
+            if (lowLang === 'mermaid') {
+              const token = `@@COGNICODE_${codeBlocks.length}@@`;
+              const mKind = /classDiagram|erDiagram|sequenceDiagram/i.test(rawCode) ? 'system_architecture'
+                : (/bst|binary/i.test(rawCode) ? 'bst' : 'generic_flowchart');
+              codeBlocks.push(CogniVisualEngine.buildDiagramCardHtml(mKind, 'Diagram Visualization', '', rawCode));
+              return token;
+            }
+            const token = `@@COGNICODE_${codeBlocks.length}@@`;
             const headingLookback = cleanRaw.slice(Math.max(0, Number(offset || 0) - 55), Number(offset || 0));
             const isOutputCard = /^(?:OUTPUT|STDOUT|CONSOLE|TERMINAL|RESULT)$/.test(rawLang) ||
               (/^(?:TEXT|PLAINTEXT|TXT|BASH|SHELL)$/.test(rawLang) && /\boutput\b/i.test(headingLookback) && codeBlocks.length > 0);
@@ -6440,6 +7751,10 @@
             .replace(/@@COGNITABLE_(\d+)@@(?:<br>)?/g, (_, idx) => tableBlocks[Number(idx)] || '')
             .replace(/@@COGNICODE_(\d+)@@(?:<br>)?/g, (_, idx) => codeBlocks[Number(idx)] || '');
 
+          const bodyWithVisuals = (mediaOpts && mediaOpts.visualBundle && mediaOpts.visualIntent)
+            ? CogniVisualEngine.renderVisualsInlineHtml(safe, mediaOpts.visualBundle, mediaOpts.visualIntent, cleanRaw)
+            : safe;
+
           const rawSources = (mediaOpts && Array.isArray(mediaOpts.sources)) ? mediaOpts.sources : [];
           const seenSrcHost = new Set();
           const microSources = rawSources.filter(s => {
@@ -6481,7 +7796,7 @@
           return `
             ${prefixHtml || ''}
             <div class="cogni-gathered-card" style="background: rgba(27, 29, 35, 0.96); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 15px 16px; margin-top: 4px; min-width: 0; max-width: 100%; box-sizing: border-box;">
-              <div class="cogni-main-body-copy" style="font-size: 13.5px; color: #e8eaed; line-height: 1.65; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;">${safe}</div>
+              <div class="cogni-main-body-copy" style="font-size: 13.5px; color: #e8eaed; line-height: 1.65; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;">${bodyWithVisuals}</div>
               ${microSourcesHtml}
               ${linksHtml}
             </div>
@@ -6760,8 +8075,9 @@
                   ? `${safeRawQ}${followUpAnchor}\n\n[Grounded Context]:\n${fileNotes ? fileNotes + '\n' : ''}${sysStr}`
                   : `${safeRawQ}${followUpAnchor}`);
 
+            const isShoppingOrCompareQ = /\b(best|top|buy|price|recommend|under|budget|laptops?|phones?|mobiles?|shoes?|shirts?|headphones?|compare|comparison)\b/i.test(safeRawQ);
             const ctrl = new AbortController();
-            const tId = setTimeout(() => ctrl.abort(), (needsResearch || hasVerifiedLinks || hasFilesAttached) ? 6800 : 4000);
+            const tId = setTimeout(() => ctrl.abort(), (needsResearch || hasVerifiedLinks || hasFilesAttached || isShoppingOrCompareQ) ? 7400 : 4000);
             const res = await fetch('https://cognisphereai.vercel.app/api/search-stream', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -7047,6 +8363,12 @@
             }
             if (/\bpython\b/i.test(low) && /\b(?:loop|loops|for loop|while loop)\b/i.test(low)) {
               return `## Python Loops with Example Output\nA \`for\` loop repeats an action once for each item in a sequence.\n\n\`\`\`python\nfor i in range(1, 5):\n    print("Step", i, "-> square =", i * i)\n\`\`\`\n\`\`\`output\nStep 1 -> square = 1\nStep 2 -> square = 4\nStep 3 -> square = 9\nStep 4 -> square = 16\n\`\`\`\n\n### How it works\n1. \`range(1, 5)\` produces numbers \`1, 2, 3, 4\`.\n2. Each iteration prints the number and its square.`;
+            }
+            if (/\bjava\b/i.test(low) && /\bvector\b/i.test(low)) {
+              return `## Java Vector Example\n\`java.util.Vector\` is a synchronized, resizable-array implementation of the \`List\` interface.\n\n\`\`\`java\nimport java.util.Vector;\n\npublic class Example {\n    public static void main(String[] args) {\n        Vector<Integer> numbers = new Vector<>();\n        numbers.add(10);\n        numbers.add(20);\n        numbers.add(30);\n        System.out.println(numbers);\n    }\n}\n\`\`\`\n\`\`\`output\n[10, 20, 30]\n\`\`\`\n\n### How it works\n1. Imports \`java.util.Vector\` and creates a \`Vector<Integer>\` instance.\n2. Adds elements \`10\`, \`20\`, and \`30\` and prints the list.`;
+            }
+            if (/\bjava\b/i.test(low) && /\barraylist\b/i.test(low)) {
+              return `## Java ArrayList Example\n\`java.util.ArrayList\` is a resizable-array list used to store ordered objects dynamically.\n\n\`\`\`java\nimport java.util.ArrayList;\n\npublic class Main {\n    public static void main(String[] args) {\n        ArrayList<String> items = new ArrayList<>();\n        items.add("Java");\n        items.add("Python");\n        System.out.println(items);\n    }\n}\n\`\`\`\n\`\`\`output\n[Java, Python]\n\`\`\``;
             }
           }
           return '';
@@ -7398,8 +8720,15 @@
             return /Creator\s*&\s*Developer\s*Biodata|Register\s*Number:\s*25B91A1292|Lead Developer\s*&\s*Creator of Cognisphere/i.test(String(txt || ''));
           };
 
+          const visualIntent = (!analysis.isPortfolioRelevant && !hasFilesAttached && !isPureSocialGreeting && core && typeof core.classifyVisualIntent === 'function')
+            ? core.classifyVisualIntent(safeQuery, analysis)
+            : { needsVisuals: false, isPlainTheoryOnly: true };
+          const visualPromise = visualIntent.needsVisuals
+            ? CogniVisualEngine.fetchVisualBundle(safeQuery, visualIntent)
+            : Promise.resolve(null);
+
           const isExplicitCodeWrite = Boolean(
-            analysis.isCode && /\b(write|create|build|generate|implement|program|function|script|code|loop|loops|sample output|with output)\b/i.test(safeQuery)
+            analysis.isCode && !visualIntent.wantsDiagram && /\b(write|create|build|generate|implement|program|function|script|code|loop|loops|sample output|with output)\b/i.test(safeQuery)
           );
 
           const isGenericStubCard = (txt) => {
@@ -7451,7 +8780,7 @@
               this.tryLiveComparisonEngine(safeQuery, analysis).then(t => t ? { kind: 'comparison', text: t } : null)
             );
           }
-          let candidates = await this.collectWorkerAnswers(primaryTasks, (hasFilesAttached || hasCarriedFiles || hasVerifiedExternalLinks) ? 8500 : 4500);
+          let candidates = await this.collectWorkerAnswers(primaryTasks, (hasFilesAttached || hasCarriedFiles || hasVerifiedExternalLinks || isExplicitCodeWrite || visualIntent.wantsProducts) ? 8500 : 4500);
 
           // Stage 2: External Portal / Comparison / Knowledge fallbacks
           if (!candidates.length) {
@@ -7500,7 +8829,18 @@
                 : { text: rawAns };
               const finalTxt = evaluated.text || rawAns;
               const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
-              return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, microOpts);
+              let visualBundle = null;
+              try { visualBundle = await visualPromise; } catch (e) { }
+              if (visualBundle && visualIntent.wantsImages && hasVerifiedExternalLinks) {
+                const siteImgs = CogniVisualEngine.extractVerifiedImagesFromLinks(linkScan.verified, visualIntent);
+                if (siteImgs.length) {
+                  const seenU = new Set((visualBundle.images || []).map(x => x.thumb));
+                  siteImgs.forEach(si => { if (!seenU.has(si.thumb)) visualBundle.images.unshift(si); });
+                  visualBundle.images = visualBundle.images.slice(0, 5);
+                }
+              }
+              const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
+              return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, combinedMediaOpts);
             }
           }
 
@@ -7511,7 +8851,18 @@
               : { text: linkMd };
             const finalTxt = evaluated.text || linkMd;
             const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
-            return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, microOpts);
+            let visualBundle = null;
+            try { visualBundle = await visualPromise; } catch (e) { }
+            if (visualBundle && visualIntent.wantsImages) {
+              const siteImgs = CogniVisualEngine.extractVerifiedImagesFromLinks(linkScan.verified, visualIntent);
+              if (siteImgs.length) {
+                const seenU = new Set((visualBundle.images || []).map(x => x.thumb));
+                siteImgs.forEach(si => { if (!seenU.has(si.thumb)) visualBundle.images.unshift(si); });
+                visualBundle.images = visualBundle.images.slice(0, 5);
+              }
+            }
+            const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
+            return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, combinedMediaOpts);
           }
 
           // First-priority smart local analyzer from CogniFileBrain if all external AIs were unreachable/cooldown
@@ -7531,15 +8882,34 @@
             const evaluated = core
               ? core.evaluateResponse(localRescued, { analysis, sourceMode: 'live', unverifiedUrls: crossOriginUrls })
               : { text: localRescued };
-            return this.formatPlainAiText(evaluated.text || localRescued, relatedPages, finalPrefixHtml);
+            let visualBundle = null;
+            try { visualBundle = await visualPromise; } catch (e) { }
+            const combinedMediaOpts = visualBundle ? { visualBundle, visualIntent } : null;
+            return this.formatPlainAiText(evaluated.text || localRescued, relatedPages, finalPrefixHtml, combinedMediaOpts);
           }
 
           // Honest fallback if question is NOT portfolio-specific (prevents leaking GramaSeva/portfolio data!)
           if (!analysis.isPortfolioRelevant) {
+            let visualBundle = null;
+            try { visualBundle = await visualPromise; } catch (e) { }
             const isOfflineBrowser = typeof navigator !== 'undefined' && navigator.onLine === false;
             const failedList = (linkScan && Array.isArray(linkScan.failed)) ? linkScan.failed : [];
             let honestFallback = '';
-            if (isOfflineBrowser) {
+            if (visualBundle && visualIntent.wantsDiagram && visualIntent.diagramKind === 'bst' && Array.isArray(visualIntent.numbersSequence) && visualIntent.numbersSequence.length >= 2 && core && typeof core.buildBstStructure === 'function') {
+              const tree = core.buildBstStructure(visualIntent.numbersSequence);
+              honestFallback = `## Binary Search Tree Construction\nInserted in exact order: **${visualIntent.numbersSequence.join(', ')}**\n\n` +
+                `- **Root Node:** \`${tree.rootVal}\`\n` +
+                `- **Inorder Traversal (Sorted):** \`${tree.inorder.join(', ')}\`\n` +
+                `- **Preorder Traversal:** \`${tree.preorder.join(', ')}\``;
+            } else if (visualBundle && visualIntent.wantsDiagram && visualIntent.diagramKind === 'linked_list' && Array.isArray(visualIntent.numbersSequence) && visualIntent.numbersSequence.length >= 2) {
+              honestFallback = `## Linked List (${visualIntent.numbersSequence.join(' → ')})\nConnected singly linked list: \`HEAD → ${visualIntent.numbersSequence.join(' → ')} → NULL\`.`;
+            } else if (visualBundle && visualBundle.images && visualBundle.images.length) {
+              const topAttr = visualBundle.images.map(im => im.attribution).filter(Boolean).slice(0, 3).join(' · ');
+              honestFallback = `Here are verified images retrieved for **${visualIntent.subject || safeQuery}**:\n\n` +
+                (topAttr ? `*Sources: ${topAttr}*` : '');
+            } else if (visualIntent.wantsImages && (!visualBundle || !visualBundle.images || !visualBundle.images.length)) {
+              honestFallback = `I searched public open image archives for **${visualIntent.subject || safeQuery}**, but no verified image matching that exact subject was returned right now (unrelated city or placeholder images were excluded).\n\n**Next step:** Check the official website directly or refine your query.`;
+            } else if (isOfflineBrowser) {
               honestFallback = `I couldn't verify live details for **"${safeQuery.slice(0, 90)}"** because your browser appears to be offline.\n\n**Next step:** Reconnect to the internet and retry, or attach a file/snippet for offline analysis.`;
             } else if (failedList.length > 0) {
               honestFallback = `I couldn't reach or read **${failedList[0]}** directly because the site restricts automated cross-origin reading or timed out — and I never guess unverified page contents.\n\n**Next step:** Open the URL directly in Chrome or paste key text here so I can answer accurately.`;
@@ -7551,7 +8921,8 @@
               : { text: honestFallback };
             const finalTxt = evaluated.text || honestFallback;
             const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
-            return this.formatPlainAiText(finalTxt, [], finalPrefixHtml, microOpts);
+            const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
+            return this.formatPlainAiText(finalTxt, [], finalPrefixHtml, combinedMediaOpts);
           }
 
           // Dynamic Zero-Fail Live DOM Fallback for portfolio-specific queries
@@ -8199,6 +9570,7 @@
                 if (bubbleInner && !bubbleInner.querySelector('.cogni-bot-actions-bar')) {
                   bubbleInner.insertAdjacentHTML('beforeend', buildBotActionsFooterHtml(userText, finishedAt, elapsedMs));
                 }
+                CogniVisualEngine.hydrate(botMsgEl);
                 chatBody.scrollTop = chatBody.scrollHeight;
               }
 

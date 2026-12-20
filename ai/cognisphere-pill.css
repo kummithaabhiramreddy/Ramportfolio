@@ -4338,6 +4338,383 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
   white-space: nowrap;
 }
 
+/* ==================== COMPACT MULTIMODAL MICRO CARDS & IN-CHAT VIEWER ==================== */
+.cogni-visual-carousel {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding: 6px 2px 8px;
+  margin: 8px 0;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+.cogni-visual-img-card {
+  flex: 0 0 140px;
+  width: 140px;
+  height: 140px;
+  aspect-ratio: 1 / 1;
+  max-width: 180px;
+  background: #14161c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.cogni-visual-img-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.cogni-visual-thumb {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+  background: #111318;
+}
+
+.cogni-product-card {
+  flex: 0 0 166px;
+  max-width: 188px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.cogni-product-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 230, 118, 0.45);
+}
+
+.cogni-product-img-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 146px;
+  background: #111318;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cogni-product-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cogni-product-body {
+  padding: 8px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cogni-product-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cogni-product-brand {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #93c5fd;
+}
+
+.cogni-product-market {
+  font-size: 9px;
+  font-weight: 600;
+  color: #6ee7b7;
+  background: rgba(0, 230, 118, 0.1);
+  border: 1px solid rgba(0, 230, 118, 0.22);
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+.cogni-product-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cogni-product-price-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cogni-product-price {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.cogni-product-discount {
+  font-size: 9.5px;
+  color: #34d399;
+  font-weight: 600;
+}
+
+.cogni-product-rating {
+  font-size: 10px;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+/* Compact Diagram Card (Zero Title Bar / Zero Unnecessary Toolbar Controls) */
+.cogni-diagram-card {
+  margin: 8px 0;
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 6px;
+  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+  transition: border-color 0.16s ease;
+}
+
+.cogni-diagram-card:hover {
+  border-color: rgba(167, 139, 250, 0.5);
+}
+
+.cogni-diagram-stage {
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.cogni-diagram-stage svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Compact Map Card */
+.cogni-map-card {
+  margin: 8px 0;
+  background: #14161c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.cogni-map-canvas {
+  width: 100%;
+  height: 196px;
+  background: #11151d;
+  position: relative;
+}
+
+.cogni-map-meta {
+  padding: 7px 11px;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: #15181f;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Unified In-Chat Visual Viewer (Inside Chatbox Drawer) */
+.cogni-lightbox-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 95;
+  background: rgba(9, 11, 16, 0.92);
+  backdrop-filter: blur(8px);
+  display: none;
+  flex-direction: column;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: inherit;
+}
+
+.cogni-lightbox-overlay.open {
+  display: flex;
+}
+
+.cogni-lightbox-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+}
+
+.cogni-lightbox-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cogni-lightbox-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cogni-lightbox-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cogni-lb-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.cogni-lb-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.cogni-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 12px 4px;
+  gap: 10px;
+}
+
+.cogni-lightbox-stage img.cogni-lb-main-img {
+  max-width: 96%;
+  max-height: 54vh;
+  border-radius: 10px;
+  object-fit: contain;
+  transition: transform 0.16s ease;
+  margin: auto;
+}
+
+.cogni-lb-gallery-strip {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.cogni-lb-gal-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.cogni-lb-gal-thumb.active {
+  border-color: #00e676;
+}
+
+.cogni-lb-product-details {
+  width: 100%;
+  background: #171922;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 11px 13px;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.cogni-lb-map-expanded {
+  width: 100%;
+  flex: 1;
+  min-height: 280px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #11151d;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.cogni-lightbox-foot {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.cogni-lb-src-link {
+  color: #38bdf8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.cogni-lb-src-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .cogni-visual-img-card {
+    flex: 0 0 118px;
+    width: 118px;
+    height: 118px;
+  }
+  .cogni-product-card {
+    flex: 0 0 150px;
+  }
+  .cogni-map-canvas {
+    height: 185px;
+  }
+}
+
 /* ==================== SMALL SCREENS / MOBILES: FULL-SCREEN AI (NO SPLIT) ==================== */
 @media (max-width: 768px) {
   body.ai-card-open {

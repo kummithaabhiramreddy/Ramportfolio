@@ -1082,6 +1082,278 @@
     };
   }
 
+  function parseInputSequence(rawText) {
+    const raw = String(rawText || '').trim();
+    if (!raw) return [];
+    const listMatches = raw.match(/-?\d+(?:\.\d+)?(?:\s*(?:,|->|→|\s)\s*-?\d+(?:\.\d+)?)+/g);
+    if (!listMatches || !listMatches.length) return [];
+    const sorted = [...listMatches].sort((a, b) => {
+      const aSep = /,|->|→/.test(a) ? 10 : 0;
+      const bSep = /,|->|→/.test(b) ? 10 : 0;
+      return (bSep + b.length) - (aSep + a.length);
+    });
+    const tokens = sorted[0].match(/-?\d+(?:\.\d+)?/g) || [];
+    return tokens.map(Number).filter(Number.isFinite).slice(0, 24);
+  }
+
+  function buildBstStructure(numbers = []) {
+    const arr = Array.isArray(numbers) ? numbers.map(Number).filter(Number.isFinite) : [];
+    if (!arr.length) return null;
+    const makeNode = (val, depth, parentVal = null, side = 'root') => ({ val, left: null, right: null, depth, parentVal, side });
+    const root = makeNode(arr[0], 0, null, 'root');
+    for (let i = 1; i < arr.length; i++) {
+      const v = arr[i];
+      let cur = root;
+      let d = 1;
+      while (cur) {
+        if (v < cur.val) {
+          if (!cur.left) { cur.left = makeNode(v, d, cur.val, 'left'); break; }
+          cur = cur.left;
+        } else {
+          if (!cur.right) { cur.right = makeNode(v, d, cur.val, 'right'); break; }
+          cur = cur.right;
+        }
+        d++;
+      }
+    }
+    const inorderNodes = [];
+    const preorderVals = [];
+    let maxDepth = 0;
+    const walkInorder = (n) => {
+      if (!n) return;
+      if (n.depth > maxDepth) maxDepth = n.depth;
+      walkInorder(n.left);
+      n.xIdx = inorderNodes.length;
+      inorderNodes.push(n);
+      walkInorder(n.right);
+    };
+    const walkPreorder = (n) => {
+      if (!n) return;
+      preorderVals.push(n.val);
+      walkPreorder(n.left);
+      walkPreorder(n.right);
+    };
+    walkInorder(root);
+    walkPreorder(root);
+
+    const count = Math.max(1, inorderNodes.length);
+    const padX = 36;
+    const stepX = count <= 5 ? 64 : (count <= 9 ? 44 : 34);
+    const width = Math.max(360, padX * 2 + (count - 1) * stepX);
+    const stepY = maxDepth >= 5 ? 46 : 54;
+    const height = Math.max(175, 58 + maxDepth * stepY + 42);
+
+    inorderNodes.forEach(n => {
+      n.x = Math.round(padX + n.xIdx * stepX);
+      n.y = Math.round(36 + n.depth * stepY);
+    });
+    const edges = [];
+    const collectEdges = (n) => {
+      if (!n) return;
+      if (n.left) {
+        edges.push({ fromVal: n.val, toVal: n.left.val, x1: n.x, y1: n.y, x2: n.left.x, y2: n.left.y, side: 'left' });
+        collectEdges(n.left);
+      }
+      if (n.right) {
+        edges.push({ fromVal: n.val, toVal: n.right.val, x1: n.x, y1: n.y, x2: n.right.x, y2: n.right.y, side: 'right' });
+        collectEdges(n.right);
+      }
+    };
+    collectEdges(root);
+
+    return {
+      rootVal: root.val,
+      inputSequence: arr,
+      inorder: inorderNodes.map(n => n.val),
+      preorder: preorderVals,
+      maxDepth,
+      svgWidth: width,
+      svgHeight: height,
+      nodes: inorderNodes.map(({ val, depth, x, y, parentVal, side }) => ({ val, depth, x, y, parentVal, side })),
+      edges
+    };
+  }
+
+  function verifyEntityImageMatch(candidate, visualIntent = null) {
+    if (!candidate) return false;
+    const url = String(candidate.thumb || candidate.orig || candidate.url || '').toLowerCase();
+    const title = String(candidate.title || '').toLowerCase();
+    const desc = String(candidate.description || candidate.attribution || '').toLowerCase();
+    const srcUrl = String(candidate.sourceUrl || '').toLowerCase();
+    const meta = `${title} ${desc} ${srcUrl}`;
+    if (!url || /\.(?:pdf|tif|tiff|djvu)(?:$|\?)/i.test(url) || /\.(?:pdf|djvu)\b/i.test(title)) return false;
+    if (/\b(?:legislative assembly|election results|minutes\d*|cfaminutes)\b/i.test(meta)) return false;
+
+    const req = (visualIntent && Array.isArray(visualIntent.requiredTokens)) ? visualIntent.requiredTokens : [];
+    const excl = (visualIntent && Array.isArray(visualIntent.excludedTokens)) ? visualIntent.excludedTokens : [];
+    const titleHasReq = req.some(t => title.includes(String(t).toLowerCase()));
+    const metaHasReq = req.some(t => meta.includes(String(t).toLowerCase()));
+    const hasExcluded = excl.some(t => {
+      const lowT = String(t).toLowerCase();
+      return lowT && meta.includes(lowT);
+    });
+    if (hasExcluded && !titleHasReq) return false;
+    if (req.length > 0 && !metaHasReq) return false;
+    return true;
+  }
+
+  function classifyVisualIntent(query, analysis = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+
+    const disabledBase = Boolean(
+      !raw ||
+      a.isGreeting ||
+      a.isMemoryCommand ||
+      a.isDomCommand ||
+      a.needsClarification ||
+      a.intentType === 'empty' ||
+      a.isPortfolioRelevant
+    );
+    if (disabledBase) {
+      return { needsVisuals: false, wantsImages: false, wantsProducts: false, wantsMap: false, wantsDiagram: false, wantsChart: false, isPlainTheoryOnly: true };
+    }
+
+    const isCodeCompare = Boolean(a.isComparison && !/\b(laptop|macbook|phone|smartphone|tablet|monitor|gpu|camera|earbuds|headphone|printer|router|pc|desktop|product|gadget)\b/i.test(low));
+    const isSimpleDef = /^(?:what\s+(?:is|are)\s+(?:an?\s+)?(?:artificial\s+intelligence|machine\s+learning|python|java|javascript|html|css|sql|algorithm|dbms|normalization|polymorphism|oop|operating\s+system|variable|loop|function|cloud\s+computing))\??$/i.test(low);
+    const hasVisualSubject = /\b(diagram|tree|bst|linked\s+list|stack|queue|sorting|sort|architecture|flowchart|uml|class\s+diagram|logo|image|images|photo|photos|picture|pictures|map|directions?|route|location|temple|temples|college|university|campus|tiger|lion|heart|photosynthesis|solar|circuit|cpu)\b/i.test(low);
+    if (isCodeCompare || isSimpleDef || a.mathOrDateResult || (a.isCode && !hasVisualSubject)) {
+      return { needsVisuals: false, wantsImages: false, wantsProducts: false, wantsMap: false, wantsDiagram: false, wantsChart: false, isPlainTheoryOnly: true };
+    }
+
+    const numbersSequence = parseInputSequence(raw);
+
+    const isSrkrQuery = /\b(?:srkr|srkrec|sagi\s+rama?\s*krishnam)\b/i.test(low);
+    const isTempleQuery = /\b(temple|temples|shrine|gopuram|somarama|somaramam|mavullamma)\b/i.test(low);
+    const explicitImageOnly = /\b(image|images|photo|photos|picture|pictures|pics|building|campus)\b/i.test(low) && !/\b(map|location|directions?|route|where\s+is)\b/i.test(low);
+
+    let subject = raw
+      .replace(/^(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:show\s+(?:me\s+)?|display\s+|give\s+(?:me\s+)?|find\s+|explain\s+|design\s+(?:a\s+complete\s+)?|create\s+(?:an?\s+)?|construct\s+(?:an?\s+)?|build\s+(?:an?\s+)?)/i, '')
+      .replace(/[?.!]+$/g, '')
+      .trim();
+    let entityType = 'general';
+    let location = '';
+    const locMatch = raw.match(/\b(?:in|at|near)\s+([A-Z][a-zA-Z\s]{2,28})/i);
+    if (locMatch) location = locMatch[1].trim().replace(/[?.!]+$/, '');
+    if (/\bbhimavaram\b/i.test(low)) location = 'Bhimavaram';
+
+    let requiredTokens = [];
+    let excludedTokens = [];
+    if (isSrkrQuery) {
+      entityType = 'college';
+      subject = 'Sagi Ramakrishnam Raju Engineering College, Bhimavaram';
+      requiredTokens = ['srkr', 'ramakrishnam', 'rama krishnam', 'రామకృష్ణం', 'sagi'];
+      excludedTokens = ['temple', 'somarama', 'somaramam', 'gopuram', 'mavullamma', 'election'];
+    } else if (isTempleQuery) {
+      entityType = 'temple';
+      requiredTokens = ['temple', 'somarama', 'somaramam', 'gopuram', 'mavullamma', 'shrine'];
+      excludedTokens = ['college', 'srkr', 'engineering', 'university'];
+    }
+
+    const routeMatch = raw.match(/\b(?:directions?|route|distance|travel|go|from)\s+(?:from\s+)?([A-Za-z0-9\s,.'-]{3,55}?)\s+(?:to|until|towards)\s+([A-Za-z0-9\s,.'-]{3,55})$/i);
+    const explicitMap = /\b(map|directions?|route|where\s+is|location(?:\s+(?:of|in))?|located|distance\s+(?:from|between)|coordinates?)\b/i.test(low);
+    const placeEntity = Boolean(
+      !explicitImageOnly &&
+      !isTempleQuery &&
+      /\b(srkr\s*(?:engineering\s*)?college|srkrec|india|hyderabad|chennai|bengaluru|delhi|mumbai|taj\s+mahal|eiffel\s+tower|railway\s+station|airport)\b/i.test(low) &&
+      !/\b(coding\s+club|faculty|syllabus|exam|results?|notes?|marks?|cgpa|sgpa)\b/i.test(low)
+    );
+    const wantsMap = Boolean(routeMatch || explicitMap || placeEntity);
+    let mapPlace = '';
+    let mapFrom = '';
+    let mapTo = '';
+    if (routeMatch) {
+      mapFrom = routeMatch[1].trim();
+      mapTo = routeMatch[2].replace(/[?.!]+$/, '').trim();
+    } else if (wantsMap) {
+      mapPlace = raw
+        .replace(/^(?:show\s+(?:me\s+)?|display\s+|give\s+(?:me\s+)?|find\s+|where\s+is\s+|location\s+(?:of|in)\s+)/i, '')
+        .replace(/\b(?:location(?:\s+(?:in|of))?|interactive\s+|maps?|please|photo|photos|images?|pictures?)\b/gi, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/[?.!]+$/g, '')
+        .trim();
+      if (isSrkrQuery) {
+        mapPlace = 'SRKR Engineering College, Bhimavaram';
+      }
+    }
+
+    const productDevice = /\b(laptop|laptops|macbook|notebook|phone|phones|mobile|mobiles|smartphone|smartphones|shoe|shoes|sneaker|sneakers|shirt|shirts|t-shirt|tshirt|jacket|hoodie|jeans|tablet|tablets|monitor|monitors|gpu|gpus|keyboard|keyboards|mouse|headphone|headphones|earbuds|airpods|smartwatch|camera|router|electronics|accessory|accessories|gadget|gadgets)\b/i.test(low);
+    const wantsProducts = Boolean(productDevice && !/\b(?:history|who invented|compare python)\b/i.test(low) && /\b(best|top|buy|price|recommend|under|budget|available|online|shop|shopping|for\s+programming|for\s+coding|for\s+gaming|for\s+students|for\s+running|compare|comparison|review|specs?|show(?:\s+me)?|find|men|women)\b/i.test(low));
+
+    let diagramKind = '';
+    if (/\b(binary\s+search\s+tree|bst)\b/i.test(low)) diagramKind = 'bst';
+    else if (/\bbinary\s+tree\b/i.test(low)) diagramKind = 'binary_tree';
+    else if (/\blinked\s+list\b/i.test(low)) diagramKind = 'linked_list';
+    else if (/\bstack\b/i.test(low) && /\b(push|pop|diagram|explain|structure|show|create)\b/i.test(low)) diagramKind = 'stack';
+    else if (/\bqueue\b/i.test(low) && /\b(enqueue|dequeue|diagram|explain|structure|show|create)\b/i.test(low)) diagramKind = 'queue';
+    else if (/\b(?:bubble|selection|insertion|merge|quick)\s*sort(?:ing)?\b/i.test(low)) diagramKind = 'sorting';
+    else if (/\b(?:ai|artificial\s+intelligence|assistant|machine\s+learning|neural\s+network|llm|agent)[a-z\s-]{0,20}(?:architecture|system)\b|\bneural\s+network\s+diagram\b/i.test(low)) diagramKind = 'ai_architecture';
+    else if (/\b(?:database|dbms|db|sql)\s*architecture\b/i.test(low)) diagramKind = 'db_architecture';
+    else if (/\b(?:software|backend|frontend|api|microservices|system|cloud|network)\s*(?:architecture|design|topology)\b|\bfrontend\s+and\s+backend\s+architecture\b/i.test(low)) diagramKind = 'system_architecture';
+    else if (/\b(?:cpu|computer\s+organization|von\s+neumann)\b/i.test(low)) diagramKind = 'cpu_block';
+    else if (/\b(?:java\s+)?inheritance\b|\buml\b|\bclass\s+diagram\b/i.test(low)) diagramKind = 'uml_class';
+    else if (/\bhuman\s+heart\b|\bheart\s+anatomy\b/i.test(low)) diagramKind = 'human_heart';
+    else if (/\bphotosynthesis\b/i.test(low)) diagramKind = 'photosynthesis';
+    else if (/\bsolar\s+system\b/i.test(low)) diagramKind = 'solar_system';
+    else if (/\b(?:ohm'?s?\s+law|circuit\s+diagram)\b/i.test(low)) diagramKind = 'ohms_circuit';
+    else if (/\b(diagram|flowchart|flow\s+chart|sequence\s+diagram|er\s+diagram|block\s+diagram|data[- ]flow)\b/i.test(low)) diagramKind = 'generic_flowchart';
+
+    const wantsDiagram = Boolean(diagramKind);
+    const wantsChart = /\b(bar\s+chart|line\s+chart|pie\s+chart|scatter\s+plot|area\s+chart|chart|plot|statistics|market\s+share)\b/i.test(low);
+
+    const explicitVisualAsk = /\b(show\s+me|image|images|photo|photos|picture|pictures|pics?|logo|illustration|how\s+.*\s+looks)\b/i.test(low);
+    const visualScienceOrObject = /\b(human\s+heart|heart\s+anatomy|tiger|lion|elephant|eagle|taj\s+mahal|eiffel\s+tower|temple|temples|types\s+of\s+computers?|computer\s+hardware|motherboard|react\s+logo|python\s+logo)\b/i.test(low);
+    const wantsImages = Boolean(
+      !wantsProducts &&
+      !isCodeCompare &&
+      !(mapFrom && mapTo) &&
+      !(/\b(maps?|location(?:\s+(?:in|of))?|directions?|route)\b/i.test(low)) &&
+      !wantsDiagram &&
+      (explicitVisualAsk || visualScienceOrObject || (isSrkrQuery && /\b(images?|photos?|pictures?|building|campus|college)\b/i.test(low)))
+    ) || (/\bhuman\s+heart\b/i.test(low)) || (/^srkr(?:\s+engineering)?\s+college$/i.test(low));
+
+    let imageQuery = '';
+    if (wantsImages) {
+      if (isSrkrQuery) {
+        imageQuery = 'SRKR Engineering College';
+      } else {
+        imageQuery = raw
+          .replace(/^(?:please\s+|can\s+you\s+)?(?:show\s+(?:me\s+)?(?:an?\s+)?|display\s+|give\s+(?:me\s+)?|explain\s+(?:the\s+)?|what\s+is\s+(?:a|an|the)\s+)/i, '')
+          .replace(/\b(?:famous\s+|images?|photos?|pictures?|pics?|diagram|illustration|building)\b/gi, ' ')
+          .replace(/[?.!]+$/g, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        if (/^tiger$/i.test(imageQuery)) imageQuery = 'Bengal tiger';
+        if (/^human\s+heart$/i.test(imageQuery)) imageQuery = 'Human heart anatomy';
+        if (/^react\s*logo$/i.test(imageQuery)) imageQuery = 'React software';
+      }
+    }
+
+    const needsVisuals = Boolean(wantsImages || wantsProducts || wantsMap || wantsDiagram || wantsChart);
+    return {
+      subject: subject || imageQuery || mapPlace || raw,
+      entityType,
+      location,
+      requiredTokens,
+      excludedTokens,
+      numbersSequence,
+      needsVisuals,
+      wantsImages,
+      imageQuery: imageQuery || raw,
+      wantsProducts,
+      productQuery: wantsProducts ? raw : '',
+      wantsMap,
+      mapPlace,
+      mapFrom,
+      mapTo,
+      wantsDiagram,
+      diagramKind,
+      wantsChart,
+      isPlainTheoryOnly: !needsVisuals
+    };
+  }
+
   function buildSystemPrompt(options = {}) {
     const analysis = options.analysis || analyzeQuery(options.query || '');
     const now = options.now instanceof Date ? options.now : new Date();
@@ -1280,6 +1552,10 @@
     placeOutputAfterCode,
     evaluateResponse,
     classifySearchIntent,
+    classifyVisualIntent,
+    parseInputSequence,
+    buildBstStructure,
+    verifyEntityImageMatch,
     isAskingAboutCreatorOrBiodata
   };
 }));

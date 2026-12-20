@@ -14,6 +14,7 @@ const vm = require('vm');
 const CogniCore = require('./cogni-core.js');
 const chatHandler = require('./chat.js');
 const searchHandler = require('./search.js');
+const mediaHandler = require('./media.js');
 
 const IS_LIVE = process.argv.includes('--live');
 const results = [];
@@ -665,7 +666,7 @@ async function runCoreSuite() {
     };
     await searchHandler({ method: 'POST', headers: {}, body: { query: '' } }, mockSRes);
 
-    const prevF = sandbox.fetch;
+    const prevFM = sandbox.fetch;
     sandbox.conversationHistory.length = 0;
     sandbox.fetch = async (url) => {
       const u = String(url || '');
@@ -681,7 +682,7 @@ async function runCoreSuite() {
       return { ok: false, text: async () => '', json: async () => ({}) };
     };
     const rAutoClub = await sandbox.__CMB.ask('SRKR Coding Club', null, null, null);
-    sandbox.fetch = prevF;
+    sandbox.fetch = prevFM;
 
     const autoSearchPass =
       sClub.shouldDiscoverWebsites &&
@@ -704,6 +705,112 @@ async function runCoreSuite() {
       actual: `club=${sClub.searchMode}, math=${sMath.shouldSearchWeb}, def=${sDef.shouldSearchWeb}, api400=${badSearchStatus}`,
       pass: autoSearchPass,
       improvement: 'Inspect classifySearchIntent in cogni-core.js and CogniSearchDiscovery in cognisphere-pill.js'
+    });
+
+    // 23. Smart Multimodal Visual Engine (Images, Products, Maps, Diagrams, Inline Placement & Zero Forced Clutter)
+    const vTiger = CogniCore.classifyVisualIntent('Show me a tiger');
+    const vSrkr = CogniCore.classifyVisualIntent('SRKR College');
+    const vLaptop = CogniCore.classifyVisualIntent('Best laptops for programming');
+    const vAiArch = CogniCore.classifyVisualIntent('Explain AI architecture');
+    const vIndiaMap = CogniCore.classifyVisualIntent('Show India map');
+    const vRoute = CogniCore.classifyVisualIntent('Give directions from SRKR Engineering College to Bhimavaram Railway Station');
+    const vHeart = CogniCore.classifyVisualIntent('Explain human heart');
+    const vCompare = CogniCore.classifyVisualIntent('Compare Python and Java');
+    const vBst = CogniCore.classifyVisualIntent('Explain binary search tree');
+    const vPlainAi = CogniCore.classifyVisualIntent('What is artificial intelligence?');
+
+    let badMediaStatus = 0;
+    const mockMRes = {
+      setHeader() {},
+      status(c) { badMediaStatus = c; return this; },
+      json() { return this; },
+      end() { return this; }
+    };
+    await mediaHandler({ method: 'POST', headers: {}, body: { action: 'images', query: '' } }, mockMRes);
+
+    const prevFMedia = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async (url) => {
+      const u = String(url || '');
+      if (u.includes('en.wikipedia.org/w/api.php') && u.includes('Bengal%20tiger')) {
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                1: {
+                  index: 1,
+                  title: 'Bengal tiger',
+                  fullurl: 'https://en.wikipedia.org/wiki/Bengal_tiger',
+                  thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/17/Tiger_in_Ranthambhore.jpg/360px-Tiger_in_Ranthambhore.jpg' },
+                  original: { source: 'https://upload.wikimedia.org/wikipedia/commons/1/17/Tiger_in_Ranthambhore.jpg' }
+                }
+              }
+            }
+          })
+        };
+      }
+      if (u.includes('nominatim.openstreetmap.org') && u.includes('India')) {
+        return {
+          ok: true,
+          json: async () => ([{ display_name: 'India', lat: '22.3511148', lon: '78.6677428', boundingbox: ['6.55', '35.67', '67.91', '97.39'] }])
+        };
+      }
+      if (u.includes('cognisphereai.vercel.app')) {
+        return {
+          ok: true,
+          text: async () => `data: ${JSON.stringify({ text: 'The Bengal tiger is a big cat native to the Indian subcontinent.\n\nA Binary Search Tree stores ordered nodes where left < root < right.\n\n### 1. MacBook Pro 14 M4\n**MacBook Pro 14** - 16GB RAM, Apple Silicon, developer laptop\n\n**Lenovo ThinkPad X1** - 32GB RAM, Linux friendly\n\n| Language | Score |\n| --- | --- |\n| Python | 95 |\n| Java | 90 |' })}\n`
+        };
+      }
+      return { ok: false, text: async () => '', json: async () => ({}) };
+    };
+
+    const rTiger = await sandbox.__CMB.ask('Show me a tiger', null, null, null);
+    const rMap = await sandbox.__CMB.ask('Show India map', null, null, null);
+    const rBst1 = await sandbox.__CMB.ask('Given 50,10,25,30,12,9,8,4,5 construct a binary search tree.', null, null, null);
+    const rBst2 = await sandbox.__CMB.ask('Create a BST using 100,50,150,25,75,125,175.', null, null, null);
+    const rPlainAi = await sandbox.__CMB.ask('What is artificial intelligence?', null, null, null);
+    const rCompare = await sandbox.__CMB.ask('Compare Python and Java', null, null, null);
+    const rLaptop = await sandbox.__CMB.ask('Best laptops for programming', null, null, null);
+    const rLinked = await sandbox.__CMB.ask('Create linked list using 10,20,30,40.', null, null, null);
+    sandbox.fetch = prevFMedia;
+
+    const vSrkrImgsOnly = CogniCore.classifyVisualIntent('SRKR images');
+    const vBhimTemple = CogniCore.classifyVisualIntent('Bhimavaram famous temple images');
+    const templeBlockedForSrkr = !CogniCore.verifyEntityImageMatch({ title: 'Somaramam Temple Gopuram in Bhimavaram', thumb: 'https://x.jpg' }, vSrkrImgsOnly);
+    const srkrBlockedForTemple = !CogniCore.verifyEntityImageMatch({ title: 'SRKR Engineering College Building', thumb: 'https://y.jpg' }, vBhimTemple);
+    const srkrAllowedForSrkr = CogniCore.verifyEntityImageMatch({ title: 'SRKR Engineering College Campus', thumb: 'https://y.jpg' }, vSrkrImgsOnly);
+    const templeAllowedForTemple = CogniCore.verifyEntityImageMatch({ title: 'Somaramam Temple Gopuram Bhimavaram', thumb: 'https://x.jpg' }, vBhimTemple);
+
+    const visualPass =
+      vTiger.wantsImages && !vTiger.wantsMap &&
+      vSrkr.wantsImages && vSrkr.wantsMap &&
+      vLaptop.wantsProducts &&
+      vAiArch.wantsDiagram && vAiArch.diagramKind === 'ai_architecture' &&
+      vIndiaMap.wantsMap && vRoute.wantsMap && vRoute.mapFrom && vRoute.mapTo &&
+      vHeart.wantsImages && vHeart.wantsDiagram &&
+      !vCompare.needsVisuals && vCompare.isPlainTheoryOnly &&
+      vBst.wantsDiagram && vBst.diagramKind === 'bst' &&
+      !vPlainAi.needsVisuals && vPlainAi.isPlainTheoryOnly &&
+      badMediaStatus === 400 &&
+      templeBlockedForSrkr && srkrBlockedForTemple && srkrAllowedForSrkr && templeAllowedForTemple &&
+      /cogni-visual-img-card/i.test(rTiger) && /data-lightbox-group/i.test(rTiger) && !/cogni-visual-cap/i.test(rTiger) &&
+      /cogni-map-card/i.test(rMap) && /data-map-payload/i.test(rMap) && !/cogni-map-header/i.test(rMap) &&
+      /data-bst-seq="50,10,25,30,12,9,8,4,5"/i.test(rBst1) && /data-bst-inorder="4,5,8,9,10,12,25,30,50"/i.test(rBst1) && !/cogni-diagram-header|cogni-diagram-btn/i.test(rBst1) &&
+      /data-bst-seq="100,50,150,25,75,125,175"/i.test(rBst2) && /data-bst-inorder="25,50,75,100,125,150,175"/i.test(rBst2) &&
+      /data-ll-seq="10,20,30,40"/i.test(rLinked) && !/cogni-diagram-header|cogni-diagram-btn/i.test(rLinked) &&
+      /cogni-product-card/i.test(rLaptop) && /data-product-payload/i.test(rLaptop) &&
+      !/cogni-visual-img-card|cogni-map-card|cogni-diagram-card/i.test(rPlainAi) &&
+      !/cogni-visual-img-card|cogni-map-card/i.test(rCompare);
+
+    addResult({
+      id: 'VISUAL-ENGINE-01',
+      category: 'Real-time dynamic visual intelligence & entity verification',
+      input: 'TEST 1-9 (SRKR/Temple entity isolation, BST [50..5] vs [100..175], LL [10..40], AI arch, products, map, plain text)',
+      expected: 'Dynamic BST/LL diagrams from exact numbers, strict entity image isolation, square cards, compact products/maps, zero clutter',
+      actual: `bst1=${/data-bst-seq="50,10,25,30,12,9,8,4,5"/.test(rBst1)}, bst2=${/data-bst-seq="100,50,150,25,75,125,175"/.test(rBst2)}, ll=${/data-ll-seq="10,20,30,40"/.test(rLinked)}, isolation=${templeBlockedForSrkr && srkrBlockedForTemple}`,
+      pass: visualPass,
+      improvement: 'Inspect classifyVisualIntent / buildBstStructure in cogni-core.js and CogniVisualEngine in cognisphere-pill.js'
     });
   }
 }
