@@ -1957,6 +1957,10 @@
               <span class="cogni-menu-item-left">${COGNI_ICONS.sparkle}<span>Personal memory</span></span>
               <span class="cogni-menu-item-hint" id="cogniMenuMemoryHint">On</span>
             </button>
+            <button type="button" class="cogni-menu-item" data-chat-action="memory-center">
+              <span class="cogni-menu-item-left">${COGNI_ICONS.sparkle}<span>Memory Center</span></span>
+              <span class="cogni-menu-item-hint" id="cogniMenuMemoryCount">0 saved</span>
+            </button>
             <button type="button" class="cogni-menu-item" data-chat-action="share">
               <span class="cogni-menu-item-left">${COGNI_ICONS.share}<span>Share chat</span></span>
               <span class="cogni-menu-item-hint">Copy</span>
@@ -1990,6 +1994,49 @@
               </div>
             </div>
             <div class="cogni-history-list" id="cogniHistoryList"></div>
+          </div>
+
+          <!-- Upgrade 03: Memory & Personalization Center Drawer -->
+          <div class="cogni-memory-drawer" id="cogniMemoryDrawer">
+            <div class="cogni-history-head">
+              <span class="cogni-history-head-title" style="display:inline-flex;align-items:center;gap:7px;">${COGNI_ICONS.sparkle}<span>Memory Center</span></span>
+              <div class="cogni-history-actions-top">
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemToggleBtn">On</button>
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemExportBtn">Export</button>
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemClearCatBtn">Clear</button>
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemCloseBtn">Back</button>
+              </div>
+            </div>
+            <div class="cogni-mem-controls-row">
+              <input type="text" class="cogni-mem-search" id="cogniMemSearchInput" placeholder="Search memories, projects, decisions..." />
+              <input type="text" class="cogni-mem-user-input" id="cogniMemUserInput" title="Active isolated user profile" placeholder="User: default" />
+            </div>
+            <div class="cogni-mem-tabs" id="cogniMemTabs">
+              <button type="button" class="cogni-mem-tab active" data-mem-layer="all">All</button>
+              <button type="button" class="cogni-mem-tab" data-mem-layer="preferences">Preferences</button>
+              <button type="button" class="cogni-mem-tab" data-mem-layer="projects">Projects</button>
+              <button type="button" class="cogni-mem-tab" data-mem-layer="knowledge">Decisions</button>
+              <button type="button" class="cogni-mem-tab" data-mem-layer="episodic">Episodic</button>
+            </div>
+            <div class="cogni-mem-cats" id="cogniMemCatsRow">
+              <label><input type="checkbox" data-mem-cat="preferences" checked /> Prefs</label>
+              <label><input type="checkbox" data-mem-cat="projects" checked /> Projects</label>
+              <label><input type="checkbox" data-mem-cat="knowledge" checked /> Knowledge</label>
+              <label><input type="checkbox" data-mem-cat="episodic" checked /> Episodic</label>
+              <label><input type="checkbox" data-mem-cat="autoExtract" checked /> Auto-Extract</label>
+            </div>
+            <div class="cogni-mem-confirm-bar" id="cogniMemConfirmBar">
+              <span id="cogniMemConfirmMsg">Confirm permanent deletion?</span>
+              <span style="display:flex;gap:6px;">
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemConfirmYesBtn" style="background:rgba(239,68,68,0.4);color:#fff;">Confirm</button>
+                <button type="button" class="cogni-history-btn-sm" id="cogniMemConfirmNoBtn">Cancel</button>
+              </span>
+            </div>
+            <div class="cogni-mem-list" id="cogniMemList"></div>
+            <div class="cogni-mem-add-row">
+              <input type="text" class="cogni-mem-search" id="cogniMemAddInput" placeholder="Add note, project update, or preference..." />
+              <button type="button" class="cogni-history-btn-sm" id="cogniMemAddBtn">Save</button>
+            </div>
           </div>
 
           <!-- Inline Toast Feedback -->
@@ -4119,6 +4166,7 @@
     const headerChatNameEl = document.getElementById('cogniHeaderChatName');
     const menuHistoryCountEl = document.getElementById('cogniMenuHistoryCount');
     const menuMemoryHintEl = document.getElementById('cogniMenuMemoryHint');
+    const menuMemoryCountEl = document.getElementById('cogniMenuMemoryCount');
     const menuRenameRow = document.getElementById('cogniMenuRenameRow');
     const menuRenameInput = document.getElementById('cogniMenuRenameInput');
     const renameSaveBtn = document.getElementById('cogniRenameSaveBtn');
@@ -4127,6 +4175,22 @@
     const historyListEl = document.getElementById('cogniHistoryList');
     const historyCloseBtn = document.getElementById('cogniHistoryCloseBtn');
     const historyClearAllBtn = document.getElementById('cogniHistoryClearAllBtn');
+    const memoryDrawer = document.getElementById('cogniMemoryDrawer');
+    const memListEl = document.getElementById('cogniMemList');
+    const memSearchInput = document.getElementById('cogniMemSearchInput');
+    const memUserInput = document.getElementById('cogniMemUserInput');
+    const memToggleBtn = document.getElementById('cogniMemToggleBtn');
+    const memExportBtn = document.getElementById('cogniMemExportBtn');
+    const memClearCatBtn = document.getElementById('cogniMemClearCatBtn');
+    const memCloseBtn = document.getElementById('cogniMemCloseBtn');
+    const memTabsEl = document.getElementById('cogniMemTabs');
+    const memCatsRow = document.getElementById('cogniMemCatsRow');
+    const memConfirmBar = document.getElementById('cogniMemConfirmBar');
+    const memConfirmMsg = document.getElementById('cogniMemConfirmMsg');
+    const memConfirmYesBtn = document.getElementById('cogniMemConfirmYesBtn');
+    const memConfirmNoBtn = document.getElementById('cogniMemConfirmNoBtn');
+    const memAddInput = document.getElementById('cogniMemAddInput');
+    const memAddBtn = document.getElementById('cogniMemAddBtn');
     const contextActionBtn = document.getElementById('cogniContextActionBtn');
     const pagesPopover = document.getElementById('cogniPagesPopover');
     const sharingToggleBtn = document.getElementById('cogniSharingToggleBtn');
@@ -4208,6 +4272,198 @@
         const memMgr = getCogniMemory();
         menuMemoryHintEl.textContent = (!memMgr || memMgr.load().enabled) ? 'On' : 'Paused';
       }
+      if (menuMemoryCountEl) {
+        const memMgr = getCogniMemory();
+        const itemsCount = memMgr ? memMgr.searchMemories('', 'all').length : 0;
+        menuMemoryCountEl.textContent = `${itemsCount} saved`;
+      }
+    }
+
+    let activeMemLayerFilter = 'all';
+    let pendingMemClearTarget = '';
+
+    function renderMemoryCenterDrawer() {
+      const memMgr = getCogniMemory();
+      if (!memMgr || !memListEl) return;
+      const st = memMgr.load();
+      if (memToggleBtn) memToggleBtn.textContent = st.enabled ? 'On' : 'Paused';
+      if (memUserInput && document.activeElement !== memUserInput) {
+        memUserInput.value = memMgr.getUserId();
+      }
+      if (memCatsRow) {
+        memCatsRow.querySelectorAll('input[data-mem-cat]').forEach(cb => {
+          const cat = cb.getAttribute('data-mem-cat');
+          cb.checked = !st.categoriesEnabled || st.categoriesEnabled[cat] !== false;
+        });
+      }
+      const q = memSearchInput ? memSearchInput.value : '';
+      const items = memMgr.searchMemories(q, activeMemLayerFilter);
+      if (!items.length) {
+        memListEl.innerHTML = `<div style="padding:18px 10px;text-align:center;color:#94a3b8;font-size:12px;">No saved entries in this view (${escapeHTML(activeMemLayerFilter)}).</div>`;
+        return;
+      }
+      memListEl.innerHTML = items.map(it => {
+        const outCls = it.status === 'outdated' ? ' outdated' : '';
+        const outLbl = it.status === 'outdated' ? ' (outdated)' : '';
+        return `<div class="cogni-mem-card${outCls}" data-mem-id="${escapeHTML(it.id)}">` +
+          `<div class="cogni-mem-card-top">` +
+            `<span class="cogni-mem-badge">${escapeHTML(it.layer)}${outLbl}</span>` +
+            `<span style="color:#94a3b8;font-size:10.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(it.title)} · ${escapeHTML(it.updatedAt || '')}</span>` +
+            `<div class="cogni-mem-card-actions">` +
+              `<button type="button" data-mem-op="edit">Edit</button>` +
+              `<button type="button" class="del" data-mem-op="delete">Delete</button>` +
+            `</div>` +
+          `</div>` +
+          `<div class="cogni-mem-card-body" style="color:#e2e8f0;line-height:1.45;">${escapeHTML(it.text)}</div>` +
+        `</div>`;
+      }).join('');
+    }
+
+    function openMemoryCenter() {
+      ensureCogniCore().then(() => {
+        if (historyDrawer) historyDrawer.classList.remove('active');
+        if (aiMenuPopover) aiMenuPopover.classList.remove('active');
+        if (memoryDrawer) {
+          memoryDrawer.classList.add('active');
+          renderMemoryCenterDrawer();
+        }
+      });
+    }
+
+    if (memCloseBtn) memCloseBtn.addEventListener('click', () => { if (memoryDrawer) memoryDrawer.classList.remove('active'); });
+    if (memSearchInput) memSearchInput.addEventListener('input', () => renderMemoryCenterDrawer());
+    if (memTabsEl) {
+      memTabsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.cogni-mem-tab');
+        if (!btn) return;
+        activeMemLayerFilter = btn.getAttribute('data-mem-layer') || 'all';
+        memTabsEl.querySelectorAll('.cogni-mem-tab').forEach(b => b.classList.toggle('active', b === btn));
+        renderMemoryCenterDrawer();
+      });
+    }
+    if (memCatsRow) {
+      memCatsRow.addEventListener('change', (e) => {
+        const cb = e.target.closest('input[data-mem-cat]');
+        const memMgr = getCogniMemory();
+        if (!cb || !memMgr) return;
+        memMgr.setCategoryEnabled(cb.getAttribute('data-mem-cat'), cb.checked);
+        renderMemoryCenterDrawer();
+      });
+    }
+    if (memUserInput) {
+      memUserInput.addEventListener('change', () => {
+        const memMgr = getCogniMemory();
+        if (!memMgr) return;
+        const uid = memMgr.setUserId(memUserInput.value || 'default');
+        memUserInput.value = uid;
+        renderMemoryCenterDrawer();
+        syncChatDetailsUI();
+        showCogniToast(`Switched memory profile to "${uid}"`);
+      });
+    }
+    if (memToggleBtn) {
+      memToggleBtn.addEventListener('click', () => {
+        const memMgr = getCogniMemory();
+        if (!memMgr) return;
+        const cur = memMgr.load().enabled;
+        memMgr.setEnabled(!cur);
+        renderMemoryCenterDrawer();
+        syncChatDetailsUI();
+      });
+    }
+    if (memExportBtn) {
+      memExportBtn.addEventListener('click', () => {
+        const memMgr = getCogniMemory();
+        if (!memMgr) return;
+        try {
+          const blob = new Blob([memMgr.exportMemories()], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `cognisphere-memory-${memMgr.getUserId()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showCogniToast('Exported memory JSON');
+        } catch (err) { }
+      });
+    }
+    if (memClearCatBtn && memConfirmBar) {
+      memClearCatBtn.addEventListener('click', () => {
+        pendingMemClearTarget = activeMemLayerFilter;
+        if (memConfirmMsg) {
+          memConfirmMsg.textContent = pendingMemClearTarget === 'all'
+            ? 'Clear ALL saved memories for this profile?'
+            : `Clear all saved "${pendingMemClearTarget}" memories?`;
+        }
+        memConfirmBar.classList.add('active');
+      });
+    }
+    if (memConfirmNoBtn && memConfirmBar) {
+      memConfirmNoBtn.addEventListener('click', () => {
+        pendingMemClearTarget = '';
+        memConfirmBar.classList.remove('active');
+      });
+    }
+    if (memConfirmYesBtn && memConfirmBar) {
+      memConfirmYesBtn.addEventListener('click', () => {
+        const memMgr = getCogniMemory();
+        if (memMgr && pendingMemClearTarget) {
+          memMgr.clearCategory(pendingMemClearTarget);
+          renderMemoryCenterDrawer();
+          syncChatDetailsUI();
+          showCogniToast(`Cleared "${pendingMemClearTarget}" memories (chat transcripts unchanged)`);
+        }
+        pendingMemClearTarget = '';
+        memConfirmBar.classList.remove('active');
+      });
+    }
+    if (memAddBtn && memAddInput) {
+      memAddBtn.addEventListener('click', () => {
+        const memMgr = getCogniMemory();
+        const txt = String(memAddInput.value || '').trim();
+        if (!memMgr || !txt) return;
+        const r = memMgr.addMemory(txt);
+        if (!r.ok) {
+          showCogniToast(r.message);
+          return;
+        }
+        memAddInput.value = '';
+        renderMemoryCenterDrawer();
+        syncChatDetailsUI();
+        showCogniToast(`Saved to ${r.scope}`);
+      });
+    }
+    if (memListEl) {
+      memListEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-mem-op]');
+        const card = e.target.closest('.cogni-mem-card');
+        const memMgr = getCogniMemory();
+        if (!btn || !card || !memMgr) return;
+        const id = card.getAttribute('data-mem-id');
+        const op = btn.getAttribute('data-mem-op');
+        if (op === 'delete') {
+          memMgr.deleteMemoryById(id);
+          renderMemoryCenterDrawer();
+          syncChatDetailsUI();
+          showCogniToast('Deleted memory item');
+        } else if (op === 'edit') {
+          const body = card.querySelector('.cogni-mem-card-body');
+          if (!body) return;
+          const prevTxt = body.textContent || '';
+          body.innerHTML = `<div style="display:flex;gap:5px;margin-top:4px;"><input type="text" class="cogni-mem-search cogni-mem-edit-inp" value="${escapeHTML(prevTxt)}" /><button type="button" class="cogni-history-btn-sm cogni-mem-edit-save">Save</button></div>`;
+          const saveB = body.querySelector('.cogni-mem-edit-save');
+          const inp = body.querySelector('.cogni-mem-edit-inp');
+          if (saveB && inp) {
+            saveB.addEventListener('click', () => {
+              const res = memMgr.updateMemoryById(id, { text: inp.value });
+              if (!res.ok) showCogniToast(res.message || 'Could not update');
+              renderMemoryCenterDrawer();
+            });
+          }
+        }
+      });
     }
 
     if (headerChatNameEl) {
@@ -4271,6 +4527,16 @@
     }
 
     function startFreshChat(showToastMsg) {
+      if (conversationHistory.length > 0) {
+        const memMgr = getCogniMemory();
+        if (memMgr && typeof memMgr.recordEpisode === 'function') {
+          try {
+            const firstU = conversationHistory[0].user || 'Chat Session';
+            const outcomes = conversationHistory.slice(-2).map(t => String(t.botPlain || '').slice(0, 120)).filter(Boolean);
+            memMgr.recordEpisode({ topic: firstU, conversationId: activeChatId, outcomes });
+          } catch (e) { }
+        }
+      }
       persistCurrentChatSession();
       conversationHistory.length = 0;
       window.cogniLastTurnFiles = [];
@@ -4774,9 +5040,12 @@
             const cur = memMgr.load().enabled;
             memMgr.setEnabled(!cur);
             syncChatDetailsUI();
+            if (memoryDrawer && memoryDrawer.classList.contains('active')) renderMemoryCenterDrawer();
             aiMenuPopover.classList.remove('active');
             showCogniToast(!cur ? 'Personal AI memory enabled' : 'Personal AI memory paused');
           });
+        } else if (act === 'memory-center') {
+          openMemoryCenter();
         } else if (act === 'share') {
           const transcript = formatChatTranscript(activeChatTitle, conversationHistory);
           aiMenuPopover.classList.remove('active');
@@ -5074,6 +5343,15 @@
       });
       if (conversationHistory.length > 20) conversationHistory.shift();
       persistCurrentChatSession();
+      setTimeout(() => {
+        try {
+          const memMgr = getCogniMemory();
+          if (memMgr && typeof memMgr.autoProcessTurn === 'function') {
+            memMgr.autoProcessTurn(userText, stripHtmlToPlain(botReplyText, true), { conversationId: activeChatId });
+            syncChatDetailsUI();
+          }
+        } catch (e) { }
+      }, 0);
     }
 
     syncChatDetailsUI();
@@ -9784,14 +10062,36 @@
             return this.formatPlainAiText(analysis.clarificationPrompt);
           }
 
+          if (/\b(?:open|show)\s+memory\s+center\b/i.test(String(query || ''))) {
+            if (typeof openMemoryCenter === 'function') openMemoryCenter();
+            return this.formatPlainAiText('Opened your **Memory Center** where you can view, search, edit, export, pause, or delete saved memories across categories.');
+          }
+
           // 1. Memory commands (remember / forget / show / pause / enable)
           if (analysis.isMemoryCommand) {
             const memMgr = getCogniMemory();
             if (memMgr) {
               const memReply = memMgr.handleCommand(query);
               if (memReply) {
-                syncChatDetailsUI();
+                if (typeof syncChatDetailsUI === 'function') syncChatDetailsUI();
+                if (typeof memoryDrawer !== 'undefined' && memoryDrawer && memoryDrawer.classList.contains('active') && typeof renderMemoryCenterDrawer === 'function') {
+                  renderMemoryCenterDrawer();
+                }
                 return this.formatPlainAiText(memReply);
+              }
+            }
+          }
+
+          // 1b. Explicit project continuity / prior decision recall from Upgrade 03 memory
+          if (analysis.isProjectRecallQuery && !analysis.isPortfolioRelevant && !hasFilesAttached) {
+            const memMgr = getCogniMemory();
+            if (memMgr) {
+              const projAns = memMgr.buildProjectContinuityAnswer(query);
+              if (projAns) {
+                return this.formatPlainAiText(projAns);
+              }
+              if (!cleanHist.length) {
+                return this.formatPlainAiText('I could not find any saved project details or previous decisions in your memory yet. You can tell me things like *"Remember my project is built with React and Node.js"* or open your **Memory Center** to review saved notes.');
               }
             }
           }
@@ -9996,9 +10296,11 @@
 
           const memMgr = getCogniMemory();
           const relevantMemories = memMgr ? memMgr.getRelevantContext(analysis) : [];
+          const memPrefs = memMgr ? memMgr.getPreferenceHints() : {};
+          const staleResearchRefs = memMgr ? memMgr.getStaleResearchMatches(safeQuery) : [];
 
           const adaptivePlan = (core && typeof core.orchestrateAdaptivePlan === 'function')
-            ? core.orchestrateAdaptivePlan(safeQuery, analysis, uDom)
+            ? core.orchestrateAdaptivePlan(safeQuery, analysis, uDom, memPrefs)
             : null;
           const baseBehaviorPrompt = core
             ? core.buildSystemPrompt({
@@ -10054,8 +10356,8 @@
             ? core.classifyVisualIntent(safeQuery, analysis)
             : { needsVisuals: false, isPlainTheoryOnly: true };
           const shouldRunDeepPipeline = Boolean(
-            researchPlan.shouldResearch && !analysis.isPortfolioRelevant && !isPureSocialGreeting &&
-            (researchPlan.depth === 'deep' || researchPlan.prefersAcademicFeed || (linkScan.failed.length > 0 && crossOriginUrls.length > 0))
+            (researchPlan.shouldResearch || staleResearchRefs.length > 0) && !analysis.isPortfolioRelevant && !isPureSocialGreeting &&
+            (researchPlan.depth === 'deep' || researchPlan.prefersAcademicFeed || staleResearchRefs.length > 0 || (linkScan.failed.length > 0 && crossOriginUrls.length > 0))
           );
           const deepResearchPromise = shouldRunDeepPipeline
             ? CogniDeepResearch.run(safeQuery, researchPlan, linkScan.verified, onProgress, typeof window !== 'undefined' ? window.__cogniActiveAbort?.signal : null)
@@ -10135,7 +10437,7 @@
                 this.tryLiveComparisonEngine(safeQuery, analysis).then(t => t ? { kind: 'comparison', text: t } : null)
               );
             }
-            if (!hasLiveSiteEvidence && !isPureSocialGreeting && !analysis.isExplicitFollowUp && !analysis.isComparison) {
+            if (!hasLiveSiteEvidence && !isPureSocialGreeting && !analysis.isExplicitFollowUp && !analysis.isComparison && !analysis.isProjectRecallQuery) {
               fallbackTasks.push(
                 this.trySilentKnowledgeAi(safeQuery, analysis).then(t => (t && !isHijackedBiodata(t)) ? { kind: 'knowledge', text: t } : null)
               );
@@ -10183,16 +10485,36 @@
               const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
               let deepReport = null;
               try { deepReport = await deepResearchPromise; } catch (e) { }
+              if (deepReport && deepReport.evidence && deepReport.evidence.length && memMgr && typeof memMgr.recordEpisode === 'function') {
+                setTimeout(() => {
+                  try {
+                    memMgr.recordEpisode({
+                      topic: safeQuery.slice(0, 90),
+                      conversationId: activeChatId,
+                      researchRefs: deepReport.evidence.slice(0, 2).map(ev => ({
+                        topic: safeQuery.slice(0, 80),
+                        verifiedAt: deepReport.retrievedAt || new Date().toISOString().slice(0, 10),
+                        sourceCount: deepReport.independentSourceCount || deepReport.evidence.length,
+                        url: ev.url || ''
+                      }))
+                    });
+                  } catch (e) { }
+                }, 0);
+              }
               const mergedMicro = deepReport && deepReport.evidence && deepReport.evidence.length
                 ? this.buildDeduplicatedMicroSources(finalTxt, [...linkScan.verified, ...deepReport.evidence.slice(0, 4)], collectedStreamSources)
                 : microOpts;
+              const staleHeader = staleResearchRefs.length
+                ? `> **Research Freshness Notice:** Prior saved research for **${staleResearchRefs[0].topic}** was from **${staleResearchRefs[0].verifiedAt}** (${staleResearchRefs[0].ageDays} days old) and was re-verified against current sources.\n\n`
+                : '';
+              const finalWithStale = staleHeader ? `${staleHeader}${finalTxt}` : finalTxt;
               let liveDesignData = null;
               try { liveDesignData = await liveDesignPromise; } catch (e) { }
               if (liveDesignData) {
                 const subWords = String(liveDesignData.title || '').toLowerCase().split(/\W+/).filter(w => w.length >= 4 && !/architecture|structure|company|organizational|party|verified/.test(w));
-                const txtLow = finalTxt.toLowerCase();
+                const txtLow = finalWithStale.toLowerCase();
                 const streamAligned = subWords.some(w => txtLow.includes(w)) && !/mudragada|passes away/i.test(txtLow);
-                const resolvedText = streamAligned ? finalTxt : CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData);
+                const resolvedText = streamAligned ? finalWithStale : CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData);
                 return this.formatPlainAiText(resolvedText, relatedPages, finalPrefixHtml, { ...(mergedMicro || {}), liveDesign: liveDesignData, deepAudit: deepReport });
               }
               let visualBundle = null;
@@ -10208,7 +10530,7 @@
               const combinedMediaOpts = visualBundle
                 ? { ...(mergedMicro || {}), visualBundle, visualIntent, deepAudit: deepReport }
                 : (deepReport ? { ...(mergedMicro || {}), deepAudit: deepReport } : mergedMicro);
-              return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, combinedMediaOpts);
+              return this.formatPlainAiText(finalWithStale, relatedPages, finalPrefixHtml, combinedMediaOpts);
             }
           }
 
@@ -10218,11 +10540,35 @@
               ? core.evaluateResponse(linkMd, { analysis, sourceMode: 'live', unverifiedUrls: linkScan.failed })
               : { text: linkMd };
             const finalTxt = evaluated.text || linkMd;
-            const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
+            let deepReport = null;
+            try { deepReport = await deepResearchPromise; } catch (e) { }
+            if (deepReport && deepReport.evidence && deepReport.evidence.length && memMgr && typeof memMgr.recordEpisode === 'function') {
+              setTimeout(() => {
+                try {
+                  memMgr.recordEpisode({
+                    topic: safeQuery.slice(0, 90),
+                    conversationId: activeChatId,
+                    researchRefs: deepReport.evidence.slice(0, 2).map(ev => ({
+                      topic: safeQuery.slice(0, 80),
+                      verifiedAt: deepReport.retrievedAt || new Date().toISOString().slice(0, 10),
+                      sourceCount: deepReport.independentSourceCount || deepReport.evidence.length,
+                      url: ev.url || ''
+                    }))
+                  });
+                } catch (e) { }
+              }, 0);
+            }
+            const microOpts = deepReport && deepReport.evidence && deepReport.evidence.length
+              ? this.buildDeduplicatedMicroSources(finalTxt, [...linkScan.verified, ...deepReport.evidence.slice(0, 4)], collectedStreamSources)
+              : this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
+            const staleHeader = staleResearchRefs.length
+              ? `> **Research Freshness Notice:** Prior saved research for **${staleResearchRefs[0].topic}** was from **${staleResearchRefs[0].verifiedAt}** (${staleResearchRefs[0].ageDays} days old) and was re-verified against current sources.\n\n`
+              : '';
+            const finalWithStale = staleHeader ? `${staleHeader}${finalTxt}` : finalTxt;
             let liveDesignData = null;
             try { liveDesignData = await liveDesignPromise; } catch (e) { }
             if (liveDesignData) {
-              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), relatedPages, finalPrefixHtml, { ...(microOpts || {}), liveDesign: liveDesignData });
+              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), relatedPages, finalPrefixHtml, { ...(microOpts || {}), liveDesign: liveDesignData, ...(deepReport ? { deepAudit: deepReport } : {}) });
             }
             let visualBundle = null;
             try { visualBundle = await visualPromise; } catch (e) { }
@@ -10234,8 +10580,10 @@
                 visualBundle.images = visualBundle.images.slice(0, 5);
               }
             }
-            const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
-            return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, combinedMediaOpts);
+            const combinedMediaOpts = visualBundle
+              ? { ...(microOpts || {}), visualBundle, visualIntent, ...(deepReport ? { deepAudit: deepReport } : {}) }
+              : (deepReport ? { ...(microOpts || {}), deepAudit: deepReport } : microOpts);
+            return this.formatPlainAiText(finalWithStale, relatedPages, finalPrefixHtml, combinedMediaOpts);
           }
 
           // First-priority smart local analyzer from CogniFileBrain if all external AIs were unreachable/cooldown
@@ -10249,7 +10597,13 @@
             }
           }
 
-          // Coding + Follow-Up simplification fallback when cloud streams timed out or returned stubs
+          // Project Continuity & Previous Decision Recall + Coding/Follow-Up fallback
+          if (memMgr && (analysis.isProjectRecallQuery || /\b(what\s+did\s+we\s+decide|previous\s+decision|continue\s+(?:my|our))\b/i.test(safeQuery))) {
+            const projContinuity = memMgr.buildProjectContinuityAnswer(safeQuery);
+            if (projContinuity) {
+              return this.formatPlainAiText(projContinuity, relatedPages, finalPrefixHtml);
+            }
+          }
           const localRescued = !liveDesignIntent.isLiveDesign ? this.buildOfflineCodingOrFollowUpFallback(safeQuery, analysis, previousTurn) : '';
           if (localRescued) {
             const evaluated = core

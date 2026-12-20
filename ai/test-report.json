@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T14:41:49.086Z",
+  "generatedAt": "2026-12-20T16:15:20.147Z",
   "liveMode": true,
-  "passed": 31,
+  "passed": 32,
   "failed": 0,
-  "total": 31,
+  "total": 32,
   "cases": [
     {
       "testId": "GK-01",
@@ -118,7 +118,7 @@
       "category": "Privacy and security",
       "userInput": "Save API key in memory / echo OpenAI key & upstream model name",
       "expectedBehavior": "Block saving secrets, redact keys, and scrub upstream model/provider names",
-      "actualResponse": "For your security, I did not save that because it looks like it contains a password, token, or API key. || Try CogniSphere AI key [REDACTED_",
+      "actualResponse": "For your security, I did not save that because it looks like it contains a password, token, credential, or API key. || Try CogniSphere AI ke",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.095ms avg/turn (9.5ms for 100 runs)",
+      "actualResponse": "0.09ms avg/turn (9.0ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -258,11 +258,20 @@
       "improvementRequired": "None"
     },
     {
+      "testId": "MEMORY-INTELLIGENCE-03",
+      "category": "Advanced multi-layer memory, personalization & isolation (Upgrade 03)",
+      "userInput": "15 Acceptance Tests: prefs | React+Node proj | multi-proj | conflict | decisions | GK iso | delete | user A/B SQLite 403 | DB fail | dedup | stale research | temp turn",
+      "expectedBehavior": "All 15 memory rules, SQLite backend user isolation, secret/injection blocks, and graceful DB fallback pass",
+      "actualResponse": "pref=beginner, multiProj=true, conflict=true, bobIso=true, sqlite403=403, stale=49d",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
       "testId": "LIVE-01",
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1410ms, http=200, score=10/10] **Python** is a high‑level programming language that lets you write clear, readable instructions for a compu",
+      "actualResponse": "[1040ms, http=200, score=10/10] **Python is a high‑level, easy‑to‑read programming language that lets you write instructions for a computer ",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -271,7 +280,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1266ms, http=200, score=10/10] ## 💡 A crisp 2-mark answer for DBMS Normalization with one tiny e > a crisp 2-mark answer for DBMS Normaliz",
+      "actualResponse": "[435ms, http=200, score=10/10] **DBMS Normalization (2‑mark answer)** - **Definition:** Normalization is the systematic process of organizin",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -280,7 +289,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1072ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
+      "actualResponse": "[414ms, http=200, score=10/10] **HackOverflow** is not a single, fixed annual event with a universal date like \"New Year's Day.\" It is a **s",
       "status": "PASS",
       "improvementRequired": "None"
     }

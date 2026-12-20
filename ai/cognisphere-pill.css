@@ -5049,3 +5049,145 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
     max-width: 100% !important;
   }
 }
+
+/* ==================== Upgrade 03: Memory Center Drawer ==================== */
+.cogni-memory-drawer {
+  position: absolute;
+  inset: 52px 10px 10px 10px;
+  background: linear-gradient(180deg, rgba(24, 38, 68, 0.45), rgba(19, 22, 30, 0.99) 36%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(138, 174, 255, 0.25);
+  border-radius: 16px;
+  padding: 12px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 9999996;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #e8eaed;
+}
+.cogni-memory-drawer.active { display: flex; }
+.cogni-mem-controls-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cogni-mem-search {
+  flex: 1;
+  min-width: 120px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  outline: none;
+}
+.cogni-mem-search:focus { border-color: rgba(138, 174, 255, 0.6); }
+.cogni-mem-user-input {
+  width: 96px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #93c5fd;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  outline: none;
+}
+.cogni-mem-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.cogni-mem-tab {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cogni-mem-tab.active {
+  background: rgba(96, 165, 250, 0.24);
+  border-color: rgba(147, 197, 253, 0.5);
+  color: #ffffff;
+}
+.cogni-mem-cats {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #94a3b8;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+}
+.cogni-mem-cats label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.cogni-mem-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+.cogni-mem-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 12px;
+}
+.cogni-mem-card.outdated { opacity: 0.55; border-style: dashed; }
+.cogni-mem-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.cogni-mem-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.cogni-mem-card-actions { display: flex; gap: 5px; }
+.cogni-mem-card-actions button {
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  color: #cbd5e1;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cogni-mem-card-actions button.del:hover { background: rgba(239, 68, 68, 0.3); color: #fecaca; }
+.cogni-mem-confirm-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: #fecaca;
+}
+.cogni-mem-confirm-bar.active { display: flex; }
+.cogni-mem-add-row {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
