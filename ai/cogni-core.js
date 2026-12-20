@@ -18,18 +18,29 @@
     thanx: 'thanks',
     ty: 'thanks',
     pyhton: 'python',
+    phyton: 'python',
     pyton: 'python',
+    pyhon: 'python',
     javscript: 'javascript',
     javasript: 'javascript',
     typescrpt: 'typescript',
     recusrion: 'recursion',
+    recurssion: 'recursion',
     explian: 'explain',
+    explainn: 'explain',
     explan: 'explain',
     explaination: 'explanation',
     sumarize: 'summarize',
     summrize: 'summarize',
     compar: 'compare',
+    compair: 'compare',
+    comparision: 'comparison',
     diffrence: 'difference',
+    diffrance: 'difference',
+    defination: 'definition',
+    algoritm: 'algorithm',
+    funtion: 'function',
+    polimorphism: 'polymorphism',
     verson: 'version',
     versoin: 'version',
     latst: 'latest',
@@ -44,6 +55,7 @@
     errror: 'error',
     databse: 'database',
     normlization: 'normalization',
+    normlisation: 'normalization',
     begginer: 'beginner',
     beginer: 'beginner',
     simplfy: 'simplify',
@@ -51,7 +63,9 @@
     acadamics: 'academics',
     gramseva: 'gramaseva',
     bytelop: 'byteloop',
-    geergo: 'geargo'
+    geergo: 'geargo',
+    pls: 'please',
+    plz: 'please'
   };
 
   const ROUTE_ALIAS_TARGETS = new Set([
@@ -60,6 +74,17 @@
   ]);
 
   const GREETING_RE = /^(?:hi+|hello+|hey+|greetings|good morning|good afternoon|good evening|good night|howdy|sup|whats up|what'?s up|how are you(?: doing)?|how r u|bye|goodbye|see you|thanks|thank you|ok|okay|cool|nice|great|awesome|who are you|what can you do)[!.\s?]*$/i;
+
+  const PERSONAL_PORTFOLIO_OWNER_RE = /\b(abhiram|kummitha|my\s+(?:portfolio|sem(?:ester)?|grades?|marks?|sgpa|cgpa|results?|resume|academics|projects?|certificates?)|academics\s+page|sem\s*[12]|semester\s*[12]|sgpa|cgpa|thimmareddypalem|lingasamudram|gramaseva|bytes?loop|geargo|udbhav|one\s+advance\s+solutions)\b/i;
+  const EXPLICIT_URL_OR_DOMAIN_RE = /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]{3,}\.(?:com|org|edu|in|ac\.in|edu\.in|gov\.in|net|io|ai|app)\b/i;
+  const EXTERNAL_PORTAL_SEARCH_RE = /\b(official\s+(?:website|site|portal|page)|(?:results?|exam|student|college|university|admission|hall\s*ticket|scholarship|government|banking|railway|irctc|jntuk|jntua|jntuh|srkr|srkrec|apsbtet|aicte|ugc|cbse|ssc|upsc|jee|neet|eapcet|eamcet|gate)\s+(?:website|site|portal|results?|link|url|official|bhimavaram|login|check)|(?:website|site|portal)\s+(?:link|url|address|login|results?))\b/i;
+
+  function isExternalPortalIntent(text, excludeExplicitUrls = false) {
+    const str = String(text || '').trim();
+    if (!str || PERSONAL_PORTFOLIO_OWNER_RE.test(str)) return false;
+    if (excludeExplicitUrls && EXPLICIT_URL_OR_DOMAIN_RE.test(str)) return false;
+    return EXTERNAL_PORTAL_SEARCH_RE.test(str) || (!excludeExplicitUrls && EXPLICIT_URL_OR_DOMAIN_RE.test(str));
+  }
 
   const SECRET_PATTERNS = [
     { name: 'Google API key', re: /\bAIza[0-9A-Za-z\-_]{20,}\b/g },
@@ -337,9 +362,27 @@
     return `${dt.getUTCDate()} ${MONTHS_FULL[dt.getUTCMonth()]} ${dt.getUTCFullYear()}`;
   }
 
-  function evaluateMathOrDate(query, now = new Date()) {
-    const raw = normalizeText(query);
+  function evaluateSingleMathOrDate(raw, now = new Date()) {
     if (!raw) return null;
+
+    // 0. Leap year check
+    const leapMatch = raw.match(/^(?:is\s+)?(\d{4})\s+(?:a\s+)?leap\s+year\??$/i);
+    if (leapMatch) {
+      const y = Number(leapMatch[1]);
+      const isLeap = (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+      return `**${y}** is ${isLeap ? 'a **leap year** (366 days)' : '**not a leap year** (365 days)'}.`;
+    }
+
+    // 0b. Factorial check (e.g. "factorial of 5" or "5!")
+    const factMatch = raw.match(/^(?:what is\s+|calculate\s+|find\s+)?(?:(\d{1,2})\s*!|factorial\s+of\s+(\d{1,2}))\s*\??$/i);
+    if (factMatch) {
+      const n = Number(factMatch[1] || factMatch[2]);
+      if (n >= 0 && n <= 20) {
+        let f = 1;
+        for (let i = 2; i <= n; i++) f *= i;
+        return `**Calculation Result**\n- **Expression:** ${n}!\n- **Answer:** **${f}**`;
+      }
+    }
 
     // 1. Weekday lookup for explicit date (or today/tomorrow)
     const dayQuestion = raw.match(/^(?:which|what)\s+day(?:\s+of\s+(?:the\s+)?week)?\s+(?:is|was|will be)?\s*(.+?)\??$/i);
@@ -372,10 +415,15 @@
       return `**Calculation Result**\n- **Expression:** ${p}% of ${v}\n- **Answer:** **${res}**`;
     }
 
-    // 4. General safe math expression
+    // 4. General safe math expression (with friendly word operator normalization)
     const cleaned = raw
       .replace(/^(?:what is|calculate|compute|solve|eval|evaluate|find)\s+/i, '')
       .replace(/\bsquare root of\s+(\d+(?:\.\d+)?)/gi, 'sqrt($1)')
+      .replace(/\bmultiplied by\b/gi, '*')
+      .replace(/\bdivided by\b/gi, '/')
+      .replace(/\btimes\b/gi, '*')
+      .replace(/\bplus\b/gi, '+')
+      .replace(/\bminus\b/gi, '-')
       .replace(/\?+$/, '')
       .trim();
 
@@ -399,6 +447,27 @@
     return null;
   }
 
+  function evaluateMathOrDate(query, now = new Date()) {
+    const raw = normalizeText(query);
+    if (!raw) return null;
+    const single = evaluateSingleMathOrDate(raw, now);
+    if (single) return single;
+    if (/\s+(?:and|&|;)\s+/i.test(raw)) {
+      const parts = raw
+        .replace(/^(?:what is|calculate|compute|solve|find)\s+/i, '')
+        .split(/\s+(?:and|&|;)\s+/i)
+        .map(p => p.trim())
+        .filter(Boolean);
+      if (parts.length >= 2 && parts.length <= 4) {
+        const subResults = parts.map(p => evaluateSingleMathOrDate(p, now));
+        if (subResults.every(Boolean)) {
+          return subResults.join('\n\n');
+        }
+      }
+    }
+    return null;
+  }
+
   function extractTopicKeywords(text) {
     const stop = new Set([
       'what', 'which', 'who', 'where', 'when', 'why', 'how', 'is', 'are', 'was', 'were',
@@ -419,6 +488,130 @@
 
   function isAskingAboutCreatorOrBiodata(query) {
     return /\b(abhiram|kummitha|creator|developer|who created|who built|who made|made you|built you|created you|author|owner|biodata|register number|roll number|ht no|25b91a1292)\b/i.test(String(query || ''));
+  }
+
+  function extractUrlsFromText(text) {
+    const raw = String(text || '');
+    const found = new Set();
+    (raw.match(/https?:\/\/[^\s<>)"']+/gi) || []).forEach(u => {
+      found.add(u.replace(/[.,;!?]+$/, ''));
+    });
+    const strippedHttp = raw.replace(/https?:\/\/[^\s<>)"']+/gi, ' ');
+    const bareRe = /(?:^|[\s(])((?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|org|net|edu|gov|io|ai|app|dev|in|ac\.in|edu\.in|co\.in|uk|co|info|me|xyz|tech|site|online)(?:\/[^\s<>)"']*)?)/gi;
+    let m;
+    while ((m = bareRe.exec(strippedHttp)) !== null) {
+      const candidate = m[1].replace(/[.,;!?]+$/, '');
+      if (/\.(?:png|jpe?g|gif|webp|svg|ico|pdf|docx?|xlsx?|pptx?|csv|json|txt|md|js|ts|py|html|css|mp[34]|wav|webm|zip)$/i.test(candidate)) continue;
+      if (/^cognisphere\.(?:ai|app)$/i.test(candidate)) continue;
+      const prefix = m.index > 0 ? strippedHttp.slice(Math.max(0, m.index - 1), m.index + 1) : '';
+      if (prefix.includes('@')) continue;
+      found.add(/^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`);
+    }
+    return Array.from(found);
+  }
+
+  function parseSingleDomStep(clause, controlMode = 'auto', mentionsTab = false, isExternalActive = false) {
+    const trimmed = normalizeText(clause);
+    const cleanNoMentions = normalizeForIntent(trimmed).replace(/@[a-z0-9_-]+/gi, ' ').replace(/\s+/g, ' ').trim();
+    const targetScope = /\b(?:beside|other|next|second|another)\s+tab\b/i.test(trimmed) ? 'beside_tab' : 'active';
+    const stepUrls = extractUrlsFromText(trimmed);
+    const explicitUrl = stepUrls[0] || '';
+
+    if (!cleanNoMentions && mentionsTab) {
+      return { action: 'navigate', targetText: trimmed, value: '', url: '', targetScope, raw: trimmed };
+    }
+    if (/^(?:please\s+)?close\s+(?:panel|chat|tab|modal|dialog)$/i.test(cleanNoMentions)) {
+      return { action: 'close', targetText: cleanNoMentions, value: '', url: '', targetScope, raw: trimmed };
+    }
+    if (/^(?:please\s+)?reset\s+(?:view|panel|page)$/i.test(cleanNoMentions)) {
+      return { action: 'reset', targetText: cleanNoMentions, value: '', url: '', targetScope, raw: trimmed };
+    }
+    if (/^(?:please\s+)?scroll(?:\s+(?:up|down|top|bottom|to\s+.+))?$/i.test(cleanNoMentions)) {
+      const toTarget = cleanNoMentions.replace(/^(?:please\s+)?scroll(?:\s+to)?\s*/i, '').trim();
+      return { action: 'scroll', targetText: toTarget || 'down', value: '', url: '', targetScope, raw: trimmed };
+    }
+
+    const typeMatch = trimmed.match(/^(?:please\s+)?(?:type|fill|enter|write|input|set|search)\s+(?:["'`]([^"'`]+)["'`]|(.+?))\s+(?:in(?:to)?|on|inside|at)\s+(.+)$/i);
+    if (typeMatch) {
+      const val = (typeMatch[1] || typeMatch[2] || '').trim();
+      const target = (typeMatch[3] || '').replace(/\s*\b(?:in|on)\s+(?:the\s+)?(?:beside|other|next|second|another|active)\s+tab\b/gi, '').trim();
+      if (val && target) return { action: 'type', targetText: target, value: val, url: explicitUrl, targetScope, raw: trimmed };
+    }
+
+    const selectMatch = trimmed.match(/^(?:please\s+)?(?:select|choose|pick)\s+(?:["'`]([^"'`]+)["'`]|(.+?))\s+(?:in|from|on)\s+(.+)$/i);
+    if (selectMatch) {
+      const val = (selectMatch[1] || selectMatch[2] || '').trim();
+      const target = (selectMatch[3] || '').replace(/\s*\b(?:in|on)\s+(?:the\s+)?(?:beside|other|next|second|another|active)\s+tab\b/gi, '').trim();
+      if (val && target) return { action: 'select', targetText: target, value: val, url: explicitUrl, targetScope, raw: trimmed };
+    }
+
+    if (/\b(exam|quiz|test|assessment|questionnaire|mcq|questions?|form)\b/i.test(cleanNoMentions) &&
+      /\b(answer|complete|solve|finish|fill|submit|take|do)\b/i.test(cleanNoMentions)) {
+      return {
+        action: 'solve_exam',
+        targetText: cleanNoMentions.replace(explicitUrl.toLowerCase(), '').trim() || 'exam',
+        value: /\b(submit|complete|finish|entire)\b/i.test(cleanNoMentions) ? 'auto_submit' : 'fill_only',
+        url: explicitUrl,
+        targetScope: explicitUrl ? 'external_browser' : targetScope,
+        raw: trimmed
+      };
+    }
+
+    if (/^(?:please\s+)?stop\s+(?:monitor(?:ing)?|watch(?:ing)?)\b/i.test(cleanNoMentions)) {
+      return { action: 'stop_monitor', targetText: cleanNoMentions, value: '', url: '', targetScope, raw: trimmed };
+    }
+
+    if (/^(?:please\s+)?(?:open\s+(?:to\s+)?)?(?:monitor|watch|track|observe)\b/i.test(cleanNoMentions) ||
+      /\b(?:open\s+to\s+monitor|and\s+monitor|to\s+monitor|monitor\s+(?:this|the|that)\s+(?:site|website|page|tab|dom))\b/i.test(cleanNoMentions)) {
+      return {
+        action: 'monitor_site',
+        targetText: cleanNoMentions.replace(explicitUrl.toLowerCase(), '').trim() || 'active tab',
+        value: '',
+        url: explicitUrl,
+        targetScope: explicitUrl ? 'external_browser' : targetScope,
+        raw: trimmed
+      };
+    }
+
+    const navOrClick = cleanNoMentions.match(/^(?:please\s+)?(open|click|tap|press|trigger|activate|navigate\s+to|go\s+to|take\s+me\s+to|switch\s+to|view|expand|toggle)\s+(.+)$/i);
+    if (navOrClick) {
+      const verb = navOrClick[1].toLowerCase();
+      const rhs = navOrClick[2].trim();
+      const rhsWords = rhs.split(/\s+/);
+      const externalPortalNoUrl = isExternalPortalIntent(cleanNoMentions, true);
+      const rhsIsRouteOrPage = rhsWords.some(w => ROUTE_ALIAS_TARGETS.has(w)) || mentionsTab ||
+        /\b(tab|page|section|portfolio|profile|certificate|card|button|btn|link|menu|modal|input|search|submit|next|prev|back|resume|academics|admins|projects?|semester|sem)\b/i.test(rhs) ||
+        (isExternalActive && !explicitUrl && rhsWords.length <= 4);
+      const looksInformational = /\b(source|example|syntax|code|tutorial|how|what|why|program|error|version|link|docs|documentation)\b/i.test(rhs);
+      if (!externalPortalNoUrl && ((rhsIsRouteOrPage && !looksInformational) || controlMode === 'dom' || /^(?:click|tap|press|trigger|activate|expand|toggle)$/i.test(verb))) {
+        const isNav = /^(?:navigate|go\s+to|take\s+me\s+to|switch\s+to)$/i.test(verb);
+        return { action: isNav ? 'navigate' : 'click', targetText: rhs, value: '', url: '', targetScope, raw: trimmed };
+      }
+    }
+
+    if (ROUTE_ALIAS_TARGETS.has(cleanNoMentions) ||
+      (/^(?:my\s+)?(?:sem(?:ester)?\s*[12]\s+(?:results?|marks?|grades?|memo)|(?:results?|grades?|sgpa|cgpa)\s+(?:of|for)\s+abhiram)$/i.test(cleanNoMentions)) ||
+      (!isExternalPortalIntent(cleanNoMentions, true) && controlMode === 'dom' && cleanNoMentions.length <= 40)) {
+      return { action: 'navigate', targetText: cleanNoMentions, value: '', url: explicitUrl, targetScope, raw: trimmed };
+    }
+    return null;
+  }
+
+  function parseDomPlan(query, controlMode = 'auto', mentionsTab = false, isExternalActive = false) {
+    const raw = normalizeText(query);
+    if (!raw || controlMode === 'answer') return [];
+    const clauses = raw
+      .split(/\s*(?:->|;|\bthen\b|\band\s+(?=(?:open|click|tap|press|scroll|type|fill|enter|select|choose|close|reset|navigate|go\s+to|switch\s+to|answer|complete|solve|monitor|watch|stop)\b))\s*/i)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const steps = [];
+    for (const c of clauses) {
+      const parsed = parseSingleDomStep(c, controlMode, mentionsTab, isExternalActive);
+      if (parsed) steps.push(parsed);
+    }
+    if (steps.length > 0) return steps;
+    const single = parseSingleDomStep(raw, controlMode, mentionsTab, isExternalActive);
+    return single ? [single] : [];
   }
 
   function analyzeQuery(query, options = {}) {
@@ -453,9 +646,7 @@
       };
     }
 
-    const urls = Array.from(new Set(
-      (trimmed.match(/https?:\/\/[^\s<>)"']+/gi) || []).map(u => u.replace(/[.,;!?]+$/, ''))
-    ));
+    const urls = extractUrlsFromText(trimmed);
 
     // 1. Greeting & casual social check
     const isGreeting = !hasFiles && !hasTabs && GREETING_RE.test(cleanNoMentions);
@@ -481,38 +672,20 @@
     // 2. Memory management commands
     const isMemoryCommand = /^(?:please\s+)?(?:remember\s+(?:that\s+)?|save\s+(?:this\s+|that\s+)?to\s+memory|forget\s+|clear\s+(?:all\s+)?memory|stop\s+using\s+memory|disable\s+memory|enable\s+memory|what\s+do\s+you\s+remember|show\s+(?:my\s+)?memory)/i.test(cleanNoMentions);
 
-    // 3. Explicit DOM command check (tightened so informational phrases are NEVER hijacked!)
+    // 3. Explicit multi-step DOM command & autonomous planner (tightened so informational phrases are NEVER hijacked!)
     const mentionsTab = /@[a-z0-9_-]+/i.test(norm);
     let isDomCommand = false;
     let domAction = 'chat';
     let domTargetText = cleanNoMentions;
+    let domPlan = [];
 
+    const isExternalActive = Boolean(options.isExternalActive);
     if (controlMode !== 'answer' && !isMemoryCommand && !hasFiles) {
-      if (!cleanNoMentions && mentionsTab) {
+      domPlan = parseDomPlan(trimmed, controlMode, mentionsTab, isExternalActive);
+      if (domPlan.length > 0) {
         isDomCommand = true;
-        domAction = 'navigate';
-        domTargetText = norm;
-      } else if (/^(?:please\s+)?(scroll(?:\s+(?:up|down|top|bottom|to\s+.+))?|close\s+(?:panel|chat|tab)|reset\s+(?:view|panel))$/i.test(cleanNoMentions)) {
-        isDomCommand = true;
-        domAction = /^scroll/i.test(cleanNoMentions) ? 'scroll' : (/^close/i.test(cleanNoMentions) ? 'close' : 'reset');
-      } else {
-        const navMatch = cleanNoMentions.match(/^(?:please\s+)?(open|click|navigate\s+to|go\s+to|take\s+me\s+to|switch\s+to|view)\s+(.+)$/i);
-        if (navMatch) {
-          const rhs = navMatch[2].trim();
-          const rhsWords = rhs.split(/\s+/);
-          const rhsIsRouteOrPage = rhsWords.some(w => ROUTE_ALIAS_TARGETS.has(w)) || mentionsTab || /\b(tab|page|section|portfolio|profile|certificate|card)\b/i.test(rhs);
-          // Only trigger DOM action when RHS refers to an actual page/route/UI element (not "open source databases" or "view SQL syntax")
-          const looksInformational = /\b(source|example|syntax|code|tutorial|how|what|why|program|error|version|link|docs|documentation)\b/i.test(rhs);
-          if ((rhsIsRouteOrPage && !looksInformational) || controlMode === 'dom') {
-            isDomCommand = true;
-            domAction = /^(?:navigate|go\s+to|take\s+me\s+to|switch\s+to)$/i.test(navMatch[1]) ? 'navigate' : 'click';
-            domTargetText = rhs;
-          }
-        } else if (ROUTE_ALIAS_TARGETS.has(cleanNoMentions) || (controlMode === 'dom' && cleanNoMentions.length <= 40)) {
-          isDomCommand = true;
-          domAction = 'navigate';
-          domTargetText = cleanNoMentions;
-        }
+        domAction = domPlan[0].action || 'click';
+        domTargetText = domPlan[0].targetText || cleanNoMentions;
       }
     }
 
@@ -520,16 +693,17 @@
     const isCode = /```|\b(code|bug|debug|error|exception|traceback|syntax|function|method|class|loop|array|recursion|python|java|javascript|typescript|react|node\.?js|html|css|sql|database|dbms|api|regex|algorithm|program|output)\b/i.test(cleanNoMentions);
     const isComparison = /\b(vs\.?|versus|compare|comparison|difference between|differences between|better than)\b/i.test(cleanNoMentions);
     const isTutorial = /\b(how to|step by step|steps to|tutorial|guide me|how do i|install|setup|set up|deploy)\b/i.test(cleanNoMentions);
-    const isEducational = /\b(\d+\s*-?\s*marks?|exam|syllabus|notes|line by line|in simple (?:words|terms|english)|beginner|for students?|eli5|easy explanation|explain clearly)\b/i.test(cleanNoMentions);
+    const isEducational = /\b(\d+\s*-?\s*marks?|exam|syllabus|notes|line by line|in simpler?\s+(?:words|terms|english)|beginner|for students?|eli5|easy explanation|explain clearly)\b/i.test(cleanNoMentions);
     const examMarksMatch = cleanNoMentions.match(/\b(2|5|10)\s*-?\s*marks?\b/i);
     const examMarks = examMarksMatch ? Number(examMarksMatch[1]) : 0;
 
     const asksForVersion = (
       /\b(latest|current|newest|recent|stable|lts|release|version)\b/i.test(cleanNoMentions) &&
-      /\b(python|java|node|node\.?js|react|next\.?js|angular|vue|android|typescript|postgres|postgresql|mysql|mongodb|docker|git|flutter|django|fastapi|tailwind|chrome)\b/i.test(cleanNoMentions)
+      /\b(python|java|node|node\.?js|react|next\.?js|angular|vue|android|typescript|postgres|postgresql|mysql|mongodb|docker|git|flutter|django|fastapi|tailwind|chrome|go|golang|rust|ruby|php|ubuntu|kubernetes)\b/i.test(cleanNoMentions)
     ) || /\bwhat(?:'s| is) the (?:latest|current|newest)\b/i.test(cleanNoMentions);
 
-    const needsWebResearch = urls.length > 0 || asksForVersion ||
+    const isExternalPortalQuery = isExternalPortalIntent(cleanNoMentions);
+    const needsWebResearch = urls.length > 0 || asksForVersion || isExternalPortalQuery ||
       /\b(hackoverflow|hackathon|exam schedule|timetable|deadline|announcement|notification|conducted|event date|registration|scholarship|government scheme|price|pricing|internship|hiring|today|latest news|release notes|official website|official page)\b/i.test(cleanNoMentions);
 
     const mathOrDate = evaluateMathOrDate(cleanNoMentions);
@@ -541,7 +715,7 @@
     const hasSubstantiveHistory = substantiveHist.length > 0;
 
     // 5. Follow-up, doubt & topic-switch detection (checks BOTH previous user questions and previous AI answers!)
-    const isFollowUpPhrase = /^(?:explain(?: again| that| this| it)?|simplify|simpler|make it simpler|shorter|continue|go on|more details?|tell me more|elaborate|clarify|rephrase|why\??|how\??|meaning\??|what about|and what|what if|change (?:this|that)|modify (?:this|that)|fix (?:this|that)|run that|give (?:me )?(?:another |an )?example|code for that|as discussed)\b/i.test(cleanNoMentions) ||
+    const isFollowUpPhrase = /^(?:(?:please\s+)?(?:explain|simplify|simpler|elaborate|clarify|rephrase)(?:\s+(?:again|that|this|it|more|simply|easily|clearly|step\s+by\s+step|in\s+simpler?\s+(?:words|terms|english)|plz|please))*\s*[?!.,]*$|make it simpler\s*[?!.,]*$|shorter\s*[?!.,]*$|continue\s*[?!.,]*$|go on\s*[?!.,]*$|more details?\s*[?!.,]*$|tell me more\s*[?!.,]*$|why\??$|how\??$|meaning\??$|what about\b|and what\b|what if\b|change (?:this|that)\b|modify (?:this|that)\b|fix (?:this|that)\b|run that\b|give (?:me )?(?:another |an )?example\b|code for that\b|as discussed\b)/i.test(cleanNoMentions) ||
       /\b(doubt|clarify|did not understand|didn'?t understand|don'?t understand|not clear|confused|what do you mean|mean by|why did you|why do we|why so|how so|how does (?:it|that|this) work|step\s*\d+|point\s*\d+|part\s*\d+|line\s*\d+|that line|this line|that step|this step|that part|that concept|my project|that code|this code|that topic|above code|above answer|previous answer|previous question|explain again|as discussed earlier|about that|from that|based on that)\b/i.test(cleanNoMentions);
 
     const wordsCount = cleanNoMentions.split(/\s+/).filter(Boolean).length;
@@ -556,9 +730,10 @@
       .join(' ');
     const prevKeywords = extractTopicKeywords(prevTextPool);
     const overlapCount = keywords.filter(k => prevKeywords.includes(k)).length;
-    const isNewExplicitTopic = !isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0 && !/\b(?:it|that|this|they|them)\b/i.test(cleanNoMentions);
+    const hasNewUrlTarget = urls.length > 0 && urls.some(u => !prevTextPool.includes(u.replace(/^https?:\/\//i, '')));
+    const isNewExplicitTopic = hasNewUrlTarget || (!isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0 && !/\b(?:it|that|this|they|them)\b/i.test(cleanNoMentions));
     const topicChanged = hasSubstantiveHistory && (isNewExplicitTopic || (!isFollowUpPhrase && !isShortDependent && keywords.length >= 1 && overlapCount === 0));
-    const isFollowUp = Boolean(hasSubstantiveHistory && (isFollowUpPhrase || (!topicChanged && (overlapCount > 0 || isShortDependent))));
+    const isFollowUp = Boolean(hasSubstantiveHistory && !hasNewUrlTarget && (isFollowUpPhrase || (!topicChanged && (overlapCount > 0 || isShortDependent))));
 
     // 5b. Unclear / Underspecified question check -> ask 1 helpful clarification question instead of guessing
     let needsClarification = false;
@@ -573,17 +748,34 @@
       }
     }
 
-    // 6. Portfolio relevance check (prevents GramaSeva / portfolio trivia from polluting general or research questions!)
+    // 6. Portfolio relevance check (prevents GramaSeva / portfolio trivia from polluting general or active external tab questions!)
     const activeFile = String(options.activePageFilename || 'index.html').toLowerCase();
-    const mentionsPortfolioEntity = /\b(abhiram|kummitha|portfolio|gramaseva|byteloop|bytesloop|geargo|oas|one advance solutions|my resume|resume|academics|semester|sgpa|cgpa|thimmareddypalem|lingasamudram|srkr(?:\s+grades|\s+semester)?)\b/i.test(cleanNoMentions) ||
-      /\b(this page|this site|this website|this tab|active tab|active page|headings on|links on|summarize (?:this )?(?:page|site|tab))\b/i.test(cleanNoMentions);
+    const activeTitleStr = String(options.activePageTitle || '').toLowerCase();
+    const activeBrandTokens = Array.from(new Set(
+      activeTitleStr
+        .split(/[^a-z0-9]+/)
+        .filter(w => w.length >= 4 && !/^(?:vercel|netlify|github|pages?|home|main|www|http|https|html|index|site|portal|official)$/i.test(w))
+    ));
+    const mentionsActiveBrand = isExternalActive && activeBrandTokens.some(tok => cleanNoMentions.includes(tok));
+    const isDateTimeQuestion = /\b(today'?s?\s+date|what'?s?\s+(?:the\s+)?date|days?\s+(?:to\s+go|left|until|remaining)|what\s+day\s+is\s+(?:it|today)|current\s+(?:date|time|year|month))\b/i.test(cleanNoMentions);
+    const hasExternalUrl = urls.some(u => /^https?:\/\//i.test(String(u)) && !/^(?:127\.0\.0\.1|localhost)(?::|\/|$)/i.test(String(u).replace(/^https?:\/\//i, '')));
+    const asksAboutActiveView = /\b(left\s*(?:side)?\s*(?:tab|page|site|website|screen|view|pane)|on\s+(?:the\s+)?left|this\s+(?:page|site|website|tab|screen)|active\s+(?:tab|page)|current\s+(?:tab|page|site|website)|in\s+(?:this|the)\s+(?:tab|website|site)|on\s+screen)\b/i.test(cleanNoMentions) || mentionsActiveBrand;
+    const strictOwnerTerm = PERSONAL_PORTFOLIO_OWNER_RE.test(cleanNoMentions) &&
+      !(isExternalActive && /\bgramaseva\b/i.test(cleanNoMentions) && !/\b(abhiram|kummitha|my\s+portfolio|portfolio|html)\b/i.test(cleanNoMentions));
+    const explicitPortfolioTerm = isExternalActive
+      ? (strictOwnerTerm || /\b(portfolio|my resume|academics\s+page|sem\s*[12]\s+results|sgpa|cgpa|thimmareddypalem|lingasamudram|one advance solutions)\b/i.test(cleanNoMentions))
+      : (strictOwnerTerm || /\b(portfolio|gramaseva|byteloop|bytesloop|geargo|oas|one advance solutions|my resume|academics|semester|sgpa|cgpa|thimmareddypalem|lingasamudram|srkr(?:\s+grades|\s+semester))\b/i.test(cleanNoMentions));
+    const mentionsPortfolioEntity = explicitPortfolioTerm ||
+      (!hasExternalUrl && !isExternalActive && !isExternalPortalQuery && asksAboutActiveView);
 
-    // Notice: if user asks "What is Python?" or "Which day is HackOverflow conducted?" while index.html is open,
-    // mentionsPortfolioEntity is FALSE even though "Python" or "SRKR" might appear in index.html HTML!
+    const effectiveNeedsWebResearch = needsWebResearch || (isExternalActive && !explicitPortfolioTerm && !isDateTimeQuestion && asksAboutActiveView);
+
+    // Notice: when an external site (e.g. gramaseva.vercel.app) is active on the left, NEVER hijack questions into local portfolio pages!
     const lastHist = history.length ? history[history.length - 1] : null;
-    const isPortfolioRelevant = isDomCommand || hasTabs || mentionsPortfolioEntity ||
-      (isFollowUp && !topicChanged && Boolean(lastHist && lastHist.wasPortfolioRelevant)) ||
-      (!['index.html', ''].includes(activeFile) && /\b(this|page|marks|subject|subjects|project|team)\b/i.test(cleanNoMentions));
+    const isPortfolioRelevant = (!hasExternalUrl && !isExternalPortalQuery && !(isExternalActive && !explicitPortfolioTerm) && isDomCommand) || hasTabs || explicitPortfolioTerm ||
+      mentionsPortfolioEntity ||
+      (!hasExternalUrl && !isExternalPortalQuery && !(isExternalActive && !explicitPortfolioTerm) && isFollowUp && !topicChanged && Boolean(lastHist && lastHist.wasPortfolioRelevant)) ||
+      (!hasExternalUrl && !isExternalPortalQuery && !isExternalActive && !['index.html', ''].includes(activeFile) && /\b(this|page|marks|subject|subjects|project|team)\b/i.test(cleanNoMentions));
 
     let intentType = 'general_qa';
     if (isMemoryCommand) intentType = 'memory_cmd';
@@ -606,6 +798,7 @@
       isDomCommand,
       action: domAction,
       targetText: domTargetText,
+      domPlan,
       isGreeting: false,
       isMemoryCommand,
       isCode,
@@ -614,7 +807,9 @@
       isEducational,
       examMarks,
       asksForVersion,
-      needsWebResearch,
+      needsWebResearch: effectiveNeedsWebResearch,
+      asksAboutActiveView,
+      isExternalActive,
       isFollowUp,
       isExplicitFollowUp: isFollowUpPhrase,
       topicChanged,
@@ -877,6 +1072,9 @@
     if (analysis.needsWebResearch || analysis.asksForVersion) {
       rules.push('Current info & research: Prefer official docs/announcements. Distinguish stable vs beta/preview releases, state verification date and source links, verify weekday names carefully if a date is given, and never claim to have visited an inaccessible URL.');
     }
+    if (analysis.urls && analysis.urls.length) {
+      rules.push('Live website analysis: Present a rich, executive structured breakdown of the fetched website with: (1) Page Title & URL, (2) Core Purpose & Overview, (3) Markdown table of Key Pages & Features Overview (`Section / Feature | What It Offers | Typical User Action`), (4) Highlights, Navigation & Events, (5) Forms & Interactive Controls (`How the Site Works` table when controls/forms exist), and (6) Contact / Direct Links. Never output raw scraper markers like `[link]` or `[Main Content]:`.');
+    }
     if (analysis.isFollowUp) {
       rules.push('Follow-up & doubt resolution: The user is asking a doubt or continuation about the immediately preceding conversation turn. Answer specifically using that previous question and answer. If asked to simplify or explain again, use simpler beginner language and a fresh concrete example rather than repeating the old text verbatim.');
       if (options.previousTurn && options.previousTurn.user) {
@@ -1027,6 +1225,8 @@
     parseExplicitCalendarDate,
     evaluateMathOrDate,
     extractTopicKeywords,
+    extractUrlsFromText,
+    isExternalPortalIntent,
     analyzeQuery,
     createMemoryManager,
     buildSystemPrompt,

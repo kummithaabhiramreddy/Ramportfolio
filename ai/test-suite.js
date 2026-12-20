@@ -352,7 +352,7 @@ async function runCoreSuite() {
   // 15. Frontend Runtime Bridge Verification (CogniMultiBrain.ask in cognisphere-pill.js)
   {
     const pillSrc = fs.readFileSync(path.join(__dirname, 'cognisphere-pill.js'), 'utf8');
-    const start = pillSrc.indexOf('const CogniMultiBrain = {');
+    const start = pillSrc.indexOf('const CogniLinkReader = {');
     const end = pillSrc.indexOf('function generateAiResponse(');
     const block = pillSrc.slice(start, end);
     const sandbox = {
@@ -365,6 +365,7 @@ async function runCoreSuite() {
       cogniControlMode: 'auto',
       conversationHistory: [],
       syncChatDetailsUI: () => {},
+      COGNI_ICONS: { copy: '' },
       generateAiResponse: (q, _t, _c, pages) => 'NAV_DIGEST: ' + q + ' pages=' + JSON.stringify(pages),
       CogniFileBrain: { prepareAll: async () => {}, buildFileReadIdentityHtml: () => '', queryFiles: () => ({ promptContexts: [], markdownAnswer: '' }) },
       CogniSiteKnowledge: { waitForLiveCrawl: async () => {}, ensurePagesCrawled: async () => {}, cache: {}, queryContext: () => ({ activeMeta: { filename: 'academics.html', title: 'Academics', shortName: 'Academics' }, rankedTopics: [], liveLines: [], crawledHits: [], digest: { headings: ['H1'], bullets: ['B1'], links: [] } }) },
@@ -454,6 +455,192 @@ async function runCoreSuite() {
       pass: outPass,
       improvement: 'Adjust placeOutputAfterCode regex'
     });
+
+    // 18. Multi-Domain Router: Bare domain URLs, Word Math/Leap Year, Stub Rejection, Code & Comparison Fallbacks
+    const bareAnalysis = CogniCore.analyzeQuery('srkrec.ac.in visit this website and summarize');
+    const leapRes = CogniCore.evaluateMathOrDate('is 2024 a leap year?');
+    const wordMath = CogniCore.evaluateMathOrDate('what is 12 times 8 plus 4');
+    const factRes = CogniCore.evaluateMathOrDate('factorial of 5');
+
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async (url, _opts) => {
+      const u = String(url || '');
+      if (u.includes('cognisphereai.vercel.app')) {
+        // Simulate search-stream aggregator stub across domains
+        return {
+          ok: true,
+          text: async () => `data: ${JSON.stringify({ text: '## 📊 Product & Spec Comparison\n> **Comparison Overview**: Top models evaluated by performance.\n### 📌 Key Information & Context\n* **Domain**: Comprehensive analysis across science, technology, and universal knowledge.' })}\n`
+        };
+      }
+      if (u.includes('endoflife.date/api/python.json')) {
+        return {
+          ok: true,
+          json: async () => ([{ cycle: '3.15', latest: '3.15.3', latestReleaseDate: '2026-12-08', lts: false, eol: '2031-10-31' }])
+        };
+      }
+      if (u.includes('r.jina.ai')) {
+        return {
+          ok: true,
+          text: async () => 'Title: SRKR Coding Club\nMarkdown Content:\n## Official Club\nBuilding a student developer ecosystem for workshops and hackathons.\n[Events](https://www.srkrcodingclub.in/events)'
+        };
+      }
+      return { ok: false, text: async () => '', json: async () => ({}) };
+    };
+
+    const rCodeStub = await sandbox.__CMB.ask('Write a Python function to reverse a string with sample output.', null, null, null);
+    const rCmpStub = await sandbox.__CMB.ask('Compare HTTP vs HTTPS', null, null, null);
+    const rVerLive = await sandbox.__CMB.ask('What is the latest stable Python version?', null, null, null);
+    const rBareLink = await sandbox.__CMB.ask('Read https://www.srkrcodingclub.in/ and summarize', null, null, null);
+
+    const domainPass =
+      bareAnalysis.urls.includes('https://srkrec.ac.in') &&
+      !bareAnalysis.isPortfolioRelevant &&
+      /leap year/i.test(leapRes || '') &&
+      /\*\*100\*\*/.test(wordMath || '') &&
+      /\*\*120\*\*/.test(factRes || '') &&
+      /def reverse_string/i.test(rCodeStub) &&
+      /SAMPLE OUTPUT/i.test(rCodeStub) &&
+      !/Product &amp; Spec Comparison/i.test(rCodeStub) &&
+      /Port/i.test(rCmpStub) && /443/.test(rCmpStub) &&
+      /Python 3\.15\.3/.test(rVerLive) &&
+      /SRKR Coding Club/i.test(rBareLink) && /Core Purpose/i.test(rBareLink);
+
+    addResult({
+      id: 'DOM-MULTI-01',
+      category: 'Multi-domain stub guard & live engines',
+      input: 'Bare URL + Math/Leap + Stubbed Code/Comparison + Live Version + Link Read',
+      expected: 'Reject aggregator stubs and answer accurately across every domain',
+      actual: `bare=${bareAnalysis.urls[0]}, codeOk=${/def reverse_string/.test(rCodeStub)}, cmpOk=${/443/.test(rCmpStub)}, verOk=${/3\.15\.3/.test(rVerLive)}, linkOk=${/SRKR Coding Club/.test(rBareLink)}`,
+      pass: domainPass,
+      improvement: 'Inspect CogniLinkReader, isGenericStubCard, tryLiveSoftwareVersionLookup, or tryLiveComparisonEngine'
+    });
+
+    // 19. Autonomous Multi-Step DOM Planner & Interactive Actions
+    const multiPlan = CogniCore.analyzeQuery('go to Academics and scroll down and click Semester 2');
+    const typeAct = CogniCore.analyzeQuery('type Python in search box');
+    const selAct = CogniCore.analyzeQuery('select 2026 in year');
+    const examAct = CogniCore.analyzeQuery('answer all quiz questions');
+    const monAct = CogniCore.analyzeQuery('monitor this website');
+    const domPlanPass =
+      multiPlan.isDomCommand &&
+      Array.isArray(multiPlan.domPlan) &&
+      multiPlan.domPlan.length === 3 &&
+      multiPlan.domPlan[0].action === 'navigate' &&
+      multiPlan.domPlan[1].action === 'scroll' &&
+      multiPlan.domPlan[2].action === 'click' &&
+      typeAct.action === 'type' &&
+      selAct.action === 'select' &&
+      examAct.action === 'solve_exam' &&
+      monAct.action === 'monitor_site';
+
+    addResult({
+      id: 'DOM-PLAN-01',
+      category: 'Autonomous Multi-step DOM planner',
+      input: 'Chained Nav+Scroll+Click | type | select | solve_exam | monitor_site',
+      expected: 'Parse multi-step DOM trajectory and interactive browser actions accurately',
+      actual: `steps=${multiPlan.domPlan?.length || 0}, actions=${(multiPlan.domPlan || []).map(s => s.action).join('>')}`,
+      pass: domPlanPass,
+      improvement: 'Inspect parseDomPlan and parseSingleDomStep in cogni-core.js'
+    });
+
+    // 20. External Portal Anti-Hijack & Deduplicated Micro Source Pills (EXT-PORTAL-01)
+    const eSrkrSite = CogniCore.analyzeQuery('open srkr results website');
+    const eSrkrDom = CogniCore.analyzeQuery('open dom srkr results website', { controlMode: 'dom' });
+    const eSrkrShort = CogniCore.analyzeQuery('srkr results');
+    const eMySem = CogniCore.analyzeQuery('my sem 1 results');
+    const renderedMediaHtml = sandbox.__CMB.formatPlainAiText(
+      'Official SRKR Exam Portal: https://www.srkrec.edu.in/',
+      [],
+      '',
+      {
+        sources: [
+          { url: 'https://www.srkrec.edu.in/', title: 'SRKR Engineering College Official', host: 'srkrec.edu.in' },
+          { url: 'https://srkrec.edu.in/results', title: 'SRKR Duplicate Host', host: 'srkrec.edu.in' }
+        ]
+      }
+    );
+    const chipCount = (renderedMediaHtml.match(/cogni-micro-src-chip/g) || []).length;
+    const extPortalPass =
+      !eSrkrSite.isDomCommand && !eSrkrSite.isPortfolioRelevant && eSrkrSite.needsWebResearch &&
+      !eSrkrDom.isDomCommand && !eSrkrDom.isPortfolioRelevant && eSrkrDom.needsWebResearch &&
+      !eSrkrShort.isDomCommand && !eSrkrShort.isPortfolioRelevant && eSrkrShort.needsWebResearch &&
+      eMySem.isDomCommand && eMySem.isPortfolioRelevant &&
+      chipCount === 1;
+
+    addResult({
+      id: 'EXT-PORTAL-01',
+      category: 'External portal anti-hijack & dedupe sources',
+      input: 'open srkr results website | open dom srkr results website | my sem 1 results | duplicate source pill',
+      expected: 'Route external SRKR portal queries to web research (not academics.html) and dedupe source chips per host',
+      actual: `extSiteDom=${eSrkrSite.isDomCommand}, extDomMode=${eSrkrDom.isDomCommand}, mySemDom=${eMySem.isDomCommand}, chips=${chipCount}`,
+      pass: extPortalPass,
+      improvement: 'Inspect isExternalPortalIntent and buildDeduplicatedMicroSources'
+    });
+
+    // 21. Active External Left-Tab Auto-Read, Refusal Guard & No Portfolio Leakage (DOM-EXT-LEFT-01)
+    const prevMetaFn = sandbox.getActivePageMeta;
+    const prevFetchFn = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.getActivePageMeta = () => ({
+      filename: '',
+      fullHref: 'https://gramaseva.vercel.app/',
+      isCrossOrigin: true,
+      isKnownPortfolioPage: false,
+      title: 'gramaseva.vercel.app',
+      shortName: 'gramaseva.vercel.app'
+    });
+    let jinaHits = 0;
+    let askTurn = 0;
+    sandbox.fetch = async (url) => {
+      const u = String(url || '');
+      if (u.includes('cognisphereai.vercel.app')) {
+        if (askTurn === 1) {
+          return {
+            ok: true,
+            text: async () => `data: ${JSON.stringify({ text: "I don't have live access to gramaseva.vercel.app, so I can't read the current number of workers shown in the left-hand tab." })}\n`
+          };
+        }
+        return {
+          ok: true,
+          text: async () => `data: ${JSON.stringify({ text: 'Direct unrelated answer without GramaSeva context.' })}\n`
+        };
+      }
+      if (u.includes('r.jina.ai') && u.includes('gramaseva.vercel.app')) {
+        jinaHits++;
+        return {
+          ok: true,
+          text: async () => 'Title: GramaSeva – Village Worker Connect\nMarkdown Content:\n2+\n\nRegistered Workers\n\n1+\n\nVillages Covered\n\nAgriculture 1 workers\n\nBuilder 1 workers\n\n[Register](https://gramaseva.vercel.app/register.html)'
+        };
+      }
+      return { ok: false, text: async () => '' };
+    };
+    askTurn = 1;
+    const rLeftTab = await sandbox.__CMB.ask('in left side tab how many workers are register', null, null, null);
+    const hitsAfterLeft = jinaHits;
+    askTurn = 2;
+    const rDaysOther = await sandbox.__CMB.ask('how many days to go jan 1st', null, null, null);
+    const rDateOther = await sandbox.__CMB.ask("whats today's date", null, null, null);
+    const rSrkrOther = await sandbox.__CMB.ask('srkrec coding club', null, null, null);
+    const hitsAfterUnrelated = jinaHits;
+    sandbox.getActivePageMeta = prevMetaFn;
+    sandbox.fetch = prevFetchFn;
+
+    const extLeftPass =
+      /2\+\s*Registered Workers/i.test(rLeftTab) &&
+      !/don'?t have live access/i.test(rLeftTab) &&
+      !/Open in left view|GearGo|BytesLoop/i.test(rLeftTab) &&
+      hitsAfterUnrelated === hitsAfterLeft &&
+      !/Read GramaSeva|Key Pages & Features Overview|gramaseva\.vercel\.app/i.test(rDateOther + ' ' + rDaysOther + ' ' + rSrkrOther);
+
+    addResult({
+      id: 'DOM-EXT-LEFT-01',
+      category: 'External left-tab DOM reading & unrelated isolation',
+      input: 'left tab query (gramaseva.vercel.app) followed by date & srkrec coding club',
+      expected: 'Read left tab only for left-tab queries; zero GramaSeva leakage/table on unrelated questions',
+      actual: `hitsLeft=${hitsAfterLeft}, hitsAfterOther=${hitsAfterUnrelated}, otherClean=${!/Read GramaSeva|Key Pages/i.test(rDateOther + rDaysOther + rSrkrOther)}`,
+      pass: extLeftPass,
+      improvement: 'Inspect getActivePageMeta, analyzeQuery isExternalActive, and upgradeLinkResponsePresentation'
+    });
   }
 }
 
@@ -468,12 +655,11 @@ async function runLiveSmokeTests() {
     const t0 = performance.now();
     try {
       const a = CogniCore.analyzeQuery(item.q, { activePageFilename: 'index.html' });
-      const sys = CogniCore.buildSystemPrompt({ analysis: a, query: item.q });
       const res = await fetch('https://cognisphereai.vercel.app/api/search-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: `${item.q}\n\n[Assistant Style & Accuracy Rules]:\n${sys}`,
+          query: item.q,
           messages: [],
           attachments: [],
           mode: a.isCode ? 'code' : (a.needsWebResearch ? 'research' : 'web'),

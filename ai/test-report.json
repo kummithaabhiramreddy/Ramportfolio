@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-18T04:56:29.584Z",
-  "liveMode": false,
-  "passed": 18,
+  "generatedAt": "2026-12-20T03:08:37.839Z",
+  "liveMode": true,
+  "passed": 25,
   "failed": 0,
-  "total": 18,
+  "total": 25,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.071ms avg/turn (7.1ms for 100 runs)",
+      "actualResponse": "0.075ms avg/turn (7.5ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -164,6 +164,69 @@
       "userInput": "Python code followed by How it works followed by trailing Sample Output",
       "expectedBehavior": "Move Sample Output immediately below code block before explanation",
       "actualResponse": "py=27, out=65, how=112",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "DOM-MULTI-01",
+      "category": "Multi-domain stub guard & live engines",
+      "userInput": "Bare URL + Math/Leap + Stubbed Code/Comparison + Live Version + Link Read",
+      "expectedBehavior": "Reject aggregator stubs and answer accurately across every domain",
+      "actualResponse": "bare=https://srkrec.ac.in, codeOk=true, cmpOk=true, verOk=true, linkOk=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "DOM-PLAN-01",
+      "category": "Autonomous Multi-step DOM planner",
+      "userInput": "Chained Nav+Scroll+Click | type | select | solve_exam | monitor_site",
+      "expectedBehavior": "Parse multi-step DOM trajectory and interactive browser actions accurately",
+      "actualResponse": "steps=3, actions=navigate>scroll>click",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "EXT-PORTAL-01",
+      "category": "External portal anti-hijack & dedupe sources",
+      "userInput": "open srkr results website | open dom srkr results website | my sem 1 results | duplicate source pill",
+      "expectedBehavior": "Route external SRKR portal queries to web research (not academics.html) and dedupe source chips per host",
+      "actualResponse": "extSiteDom=false, extDomMode=false, mySemDom=true, chips=1",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "DOM-EXT-LEFT-01",
+      "category": "External left-tab DOM reading & unrelated isolation",
+      "userInput": "left tab query (gramaseva.vercel.app) followed by date & srkrec coding club",
+      "expectedBehavior": "Read left tab only for left-tab queries; zero GramaSeva leakage/table on unrelated questions",
+      "actualResponse": "hitsLeft=4, hitsAfterOther=4, otherClean=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "LIVE-01",
+      "category": "Live General",
+      "userInput": "What is Python? Explain in simple beginner-friendly English ",
+      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
+      "actualResponse": "[433ms, http=200, score=10/10] Python is a popular, high-level programming language known for its simple and readable syntax. It is widely u",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "LIVE-02",
+      "category": "Live Educational",
+      "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
+      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
+      "actualResponse": "[329ms, http=200, score=10/10] **Normalization** is the process of organizing data in a database to reduce redundancy and eliminate anomalie",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "LIVE-03",
+      "category": "Live Current/Date",
+      "userInput": "Which day is HackOverflow conducted? Mention verified status",
+      "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
+      "actualResponse": "[254ms, http=200, score=10/10] **HackOverflow** is not a single, fixed-date global event with a universal calendar slot. It is a **recurring",
       "status": "PASS",
       "improvementRequired": "None"
     }
