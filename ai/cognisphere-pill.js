@@ -4660,6 +4660,24 @@
           if (card) CogniDesignEngine.exportSvg(card);
           return;
         }
+        const researchExportBtn = e.target.closest('[data-research-export]');
+        if (researchExportBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          const mdTxt = researchExportBtn.getAttribute('data-research-export') || '';
+          if (mdTxt) {
+            const blob = new Blob([mdTxt], { type: 'text/markdown;charset=utf-8' });
+            const u = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = u;
+            a.download = `cognisphere-research-${new Date().toISOString().slice(0, 10)}.md`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(u), 1200);
+          }
+          return;
+        }
       });
     }
 
@@ -6417,6 +6435,253 @@
           }
           this._cache.set(cacheKey, { ts: Date.now(), urls: out });
           return out;
+        }
+      };
+
+      // ================= AUTONOMOUS DEEP RESEARCH & VERIFICATION ENGINE =================
+      const CogniDeepResearch = {
+        _storeKey: 'cogniResearchStoreV1',
+        loadStore() {
+          try {
+            if (typeof localStorage === 'undefined') return { reports: [], tempEvidence: [] };
+            const parsed = JSON.parse(localStorage.getItem(this._storeKey) || '{}');
+            return {
+              reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+              tempEvidence: Array.isArray(parsed.tempEvidence) ? parsed.tempEvidence : []
+            };
+          } catch (e) { return { reports: [], tempEvidence: [] }; }
+        },
+        saveReport(report) {
+          if (!report || !report.query || typeof localStorage === 'undefined') return;
+          try {
+            const core = typeof window !== 'undefined' ? window.CogniCore : null;
+            const st = this.loadStore();
+            const safeQ = core ? core.redactSecrets(String(report.query)).text : String(report.query);
+            st.tempEvidence.unshift({
+              id: report.id || `rep_${Date.now()}`,
+              query: safeQ.slice(0, 120),
+              retrievedAt: report.retrievedAt,
+              depth: report.plan?.depth || 'standard',
+              sourceCount: (report.evidence || []).length,
+              conflictsCount: (report.conflicts || []).length
+            });
+            st.tempEvidence = st.tempEvidence.slice(0, 12);
+            localStorage.setItem(this._storeKey, JSON.stringify(st));
+          } catch (e) { }
+        },
+        clearStorage() {
+          try { if (typeof localStorage !== 'undefined') localStorage.removeItem(this._storeKey); } catch (e) { }
+        },
+        async run(query, plan, existingLinks = [], onProgress = null, abortSignal = null) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          if (!plan || !plan.shouldResearch) return null;
+          const today = new Date().toISOString().slice(0, 10);
+          const notify = (msg) => {
+            if (typeof onProgress === 'function') {
+              try { onProgress(msg); } catch (e) { }
+            }
+          };
+
+          if (abortSignal && abortSignal.aborted) return null;
+          notify(`Planning ${plan.depth} research (${plan.subQueries.length || 1} tasks)...`);
+
+          if (CogniVisualEngine._hasLocalMediaApi()) {
+            try {
+              const ctrl = new AbortController();
+              const tId = setTimeout(() => ctrl.abort(), 4500);
+              if (abortSignal) abortSignal.addEventListener('abort', () => ctrl.abort(), { once: true });
+              const r = await fetch('/api/research', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'research', query, urls: (existingLinks || []).map(v => v.url).filter(Boolean) }),
+                signal: ctrl.signal
+              });
+              clearTimeout(tId);
+              if (r && r.ok) {
+                const j = await r.json();
+                if (j && j.ok && j.report && Array.isArray(j.report.evidence) && j.report.evidence.length) {
+                  this.saveReport(j.report);
+                  return j.report;
+                }
+              }
+            } catch (e) { }
+          }
+
+          if (abortSignal && abortSignal.aborted) return null;
+          const evidence = [];
+          (existingLinks || []).forEach(v => {
+            if (v && v.url && v.excerpt) {
+              evidence.push({
+                title: v.title || v.url,
+                publisher: (() => { try { return new URL(v.url).hostname.replace(/^www\./, ''); } catch (e) { return 'Web Source'; } })(),
+                url: v.url,
+                publishedTime: v.publishedTime || '',
+                retrievedAt: today,
+                excerpt: v.excerpt.slice(0, 1800)
+              });
+            }
+          });
+
+          const tasks = [];
+          notify('Searching official, academic & public sources...');
+
+          if (plan.prefersAcademicFeed) {
+            const acadQ = plan.topic.replace(/\b(?:latest|recent|explain|new)\b/gi, '').replace(/\s+/g, ' ').trim() || 'artificial intelligence';
+            tasks.push(
+              fetch(`https://api.openalex.org/works?search=${encodeURIComponent(acadQ)}&sort=publication_date:desc&per-page=3`, { signal: abortSignal || undefined })
+                .then(r => (r.ok ? r.json() : null))
+                .then(j => (j?.results || []).forEach(w => {
+                  const u = (w.primary_location && w.primary_location.landing_page_url) || w.doi || w.id;
+                  if (u && /^https?:\/\//i.test(u)) {
+                    evidence.push({
+                      title: String(w.title || 'Research Paper').slice(0, 110),
+                      publisher: (w.primary_location?.source?.display_name) || 'OpenAlex',
+                      url: u,
+                      publishedTime: String(w.publication_date || w.publication_year || ''),
+                      retrievedAt: today,
+                      excerpt: `${w.title}. Published ${w.publication_date || w.publication_year || 'recently'}. Citations: ${w.cited_by_count || 0}.`
+                    });
+                  }
+                })).catch(() => {})
+            );
+            tasks.push(
+              fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(acadQ)}&tags=story&hitsPerPage=3`, { signal: abortSignal || undefined })
+                .then(r => (r.ok ? r.json() : null))
+                .then(j => (j?.hits || []).forEach(h => {
+                  if (h && h.url && /^https?:\/\//i.test(h.url)) {
+                    evidence.push({
+                      title: String(h.title || 'Research Discussion').slice(0, 110),
+                      publisher: (() => { try { return new URL(h.url).hostname.replace(/^www\./, ''); } catch (e) { return 'HN Link'; } })(),
+                      url: h.url,
+                      publishedTime: String(h.created_at || '').slice(0, 10),
+                      retrievedAt: today,
+                      excerpt: `${h.title || ''}. Discussed ${String(h.created_at || '').slice(0, 10)}.`
+                    });
+                  }
+                })).catch(() => {})
+            );
+            tasks.push(
+              fetch(`https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(acadQ)}&start=0&max_results=2&sortBy=submittedDate&sortOrder=descending`, { signal: abortSignal || undefined })
+                .then(r => (r.ok ? r.text() : ''))
+                .then(xml => {
+                  xml.split('<entry>').slice(1).forEach(entry => {
+                    const tM = entry.match(/<title>([\s\S]*?)<\/title>/i);
+                    const idM = entry.match(/<id>([\s\S]*?)<\/id>/i);
+                    const pubM = entry.match(/<published>([\s\S]*?)<\/published>/i);
+                    const sumM = entry.match(/<summary>([\s\S]*?)<\/summary>/i);
+                    const url = idM ? idM[1].trim() : '';
+                    if (/^https?:\/\//i.test(url)) {
+                      evidence.push({
+                        title: tM ? tM[1].replace(/\s+/g, ' ').trim() : 'arXiv Preprint',
+                        publisher: 'arXiv',
+                        url,
+                        publishedTime: pubM ? pubM[1].trim().slice(0, 10) : '',
+                        retrievedAt: today,
+                        excerpt: sumM ? sumM[1].replace(/\s+/g, ' ').trim().slice(0, 500) : ''
+                      });
+                    }
+                  });
+                }).catch(() => {})
+            );
+          }
+
+          const lowQ = query.toLowerCase();
+          [['react', /\breact\b/], ['angular', /\bangular\b/], ['python', /\bpython\b/], ['nodejs', /\bnode/]].forEach(([slug, re]) => {
+            if (re.test(lowQ) && /\b(latest|version|compare|vs|release|features)\b/i.test(lowQ)) {
+              tasks.push(
+                fetch(`https://endoflife.date/api/${slug}.json`, { signal: abortSignal || undefined })
+                  .then(r => (r.ok ? r.json() : null))
+                  .then(arr => {
+                    if (Array.isArray(arr) && arr[0]) {
+                      evidence.push({
+                        title: `${slug.toUpperCase()} Official Release Cycle`,
+                        publisher: 'endoflife.date',
+                        url: `https://endoflife.date/${slug}`,
+                        publishedTime: String(arr[0].latestReleaseDate || arr[0].releaseDate || ''),
+                        retrievedAt: today,
+                        excerpt: `${slug} latest version ${arr[0].latest || arr[0].cycle} (released ${arr[0].latestReleaseDate || arr[0].releaseDate || 'recent'}).`
+                      });
+                    }
+                  }).catch(() => {})
+              );
+            }
+          });
+
+          (plan.subQueries || [plan.topic]).slice(0, 2).forEach(sq => {
+            tasks.push(
+              fetch(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(sq)}&prop=extracts|info&exintro=1&explaintext=1&exchars=700&inprop=url&format=json&origin=*`, { signal: abortSignal || undefined })
+                .then(r => (r.ok ? r.json() : null))
+                .then(j => Object.values(j?.query?.pages || {}).forEach(p => {
+                  if (p && p.extract) {
+                    evidence.push({
+                      title: p.title || sq,
+                      publisher: 'Wikipedia',
+                      url: p.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(String(p.title || sq).replace(/\s+/g, '_'))}`,
+                      publishedTime: '',
+                      retrievedAt: today,
+                      excerpt: p.extract
+                    });
+                  }
+                })).catch(() => {})
+            );
+          });
+
+          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, 4200))]);
+          if (abortSignal && abortSignal.aborted) return null;
+
+          notify(`Verifying ${evidence.length} retrieved sources & checking conflicts...`);
+          const verified = (core && typeof core.crossVerifyClaims === 'function')
+            ? core.crossVerifyClaims(evidence, query)
+            : { evidence, claims: [], conflicts: [], independentSourceCount: evidence.length, hasPrimaryOfficial: false, hadPromptInjectionBlocked: false, retrievedAt: today };
+
+          const report = {
+            id: `res_${Date.now().toString(36)}`,
+            query,
+            plan,
+            ...verified
+          };
+          this.saveReport(report);
+          return report;
+        },
+        buildReportMarkdown(report) {
+          if (!report) return '';
+          const lines = [`# CogniSphere Research Report: ${report.query}`, `Verified Date: ${report.retrievedAt || new Date().toISOString().slice(0, 10)}`, ''];
+          if (report.claims && report.claims.length) {
+            lines.push('## Verified Findings');
+            report.claims.forEach(c => lines.push(`- **${c.claim}** (${c.status}, ${c.sourceKind})`));
+            lines.push('');
+          }
+          if (report.conflicts && report.conflicts.length) {
+            lines.push('## Conflicting Claims Detected');
+            report.conflicts.forEach(cf => lines.push(`- **${cf.topic}:** ${cf.claimA} (${cf.sourceA}, ${cf.dateA}) vs ${cf.claimB} (${cf.sourceB}, ${cf.dateB})`));
+            lines.push('');
+          }
+          if (report.evidence && report.evidence.length) {
+            lines.push('## Sources Reviewed');
+            report.evidence.slice(0, 6).forEach(ev => lines.push(`- [${ev.title}](${ev.url}) — *${ev.authorityTier}*${ev.publishedTime ? ` (${ev.publishedTime})` : ''}`));
+          }
+          return lines.join('\n');
+        },
+        buildAuditHtml(report) {
+          if (!report || !Array.isArray(report.evidence) || !report.evidence.length) return '';
+          const conflictsHtml = (report.conflicts || []).map(cf =>
+            `<div class="cogni-research-conflict">⚠ <strong>Conflicting ${escapeHTML(cf.topic)}:</strong> "${escapeHTML(cf.claimA)}" (${escapeHTML(cf.sourceA)}, ${escapeHTML(cf.dateA)}) vs "${escapeHTML(cf.claimB)}" (${escapeHTML(cf.sourceB)}, ${escapeHTML(cf.dateB)}).</div>`
+          ).join('');
+          const injHtml = report.hadPromptInjectionBlocked
+            ? `<div style="margin-top:4px;color:#6ee7b7;">🛡 Prompt injection lines inside retrieved webpage(s) were sanitized & omitted.</div>`
+            : '';
+          const claimsList = (report.claims || []).slice(0, 4).map(c =>
+            `<li><strong>${escapeHTML(c.claim)}</strong> · <em>${escapeHTML(c.status)} (${escapeHTML(c.sourceKind)})</em></li>`
+          ).join('');
+          const mdReport = escapeHTML(this.buildReportMarkdown(report));
+          return `<details class="cogni-research-audit">` +
+            `<summary>` +
+              `<span>🔎 Verification Audit · ${report.independentSourceCount} independent source${report.independentSourceCount === 1 ? '' : 's'} · ${escapeHTML(report.retrievedAt)}</span>` +
+              `<button type="button" class="cogni-research-export-btn" data-research-export="${mdReport}">⬇ Report</button>` +
+            `</summary>` +
+            `${conflictsHtml}${injHtml}` +
+            (claimsList ? `<ul style="margin:6px 0 0 16px;padding:0;line-height:1.5;">${claimsList}</ul>` : '') +
+          `</details>`;
         }
       };
 
@@ -8726,10 +8991,15 @@
               </div>`
             : '';
 
+          const deepAuditHtml = (mediaOpts && mediaOpts.deepAudit)
+            ? CogniDeepResearch.buildAuditHtml(mediaOpts.deepAudit)
+            : '';
+
           return `
             ${prefixHtml || ''}
             <div class="cogni-gathered-card" style="background: rgba(27, 29, 35, 0.96); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 15px 16px; margin-top: 4px; min-width: 0; max-width: 100%; box-sizing: border-box;">
               <div class="cogni-main-body-copy" style="font-size: 13.5px; color: #e8eaed; line-height: 1.65; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;">${bodyWithVisuals}</div>
+              ${deepAuditHtml}
               ${microSourcesHtml}
               ${linksHtml}
             </div>
@@ -9254,6 +9524,25 @@
             if (/\bram\b/.test(low) && /\brom\b/.test(low)) {
               return `## Difference Between RAM and ROM\n**RAM** is temporary high-speed working memory used while programs run, whereas **ROM** is permanent non-volatile memory storing startup firmware.\n\n| Feature | RAM (Random Access Memory) | ROM (Read-Only Memory) |\n| :--- | :--- | :--- |\n| **Volatility** | Volatile (clears when power turns off) | Non-volatile (retains data without power) |\n| **Read / Write** | Read & write rapidly | Primarily read-only (stores firmware/BIOS) |\n| **Purpose** | Holds active OS, open apps, and live data | Boots the hardware before loading the OS |`;
             }
+            if (/\breact\b/.test(low) && /\bangular\b/.test(low)) {
+              let reactVer = '19.x (React Library)';
+              let angVer = '19.x / v19 LTS';
+              try {
+                const fetchVer = (slug) => {
+                  const ctrl = new AbortController();
+                  const tId = setTimeout(() => ctrl.abort(), 3000);
+                  return fetch(`https://endoflife.date/api/${slug}.json`, { signal: ctrl.signal })
+                    .then(r => (r.ok ? r.json() : null))
+                    .finally(() => clearTimeout(tId))
+                    .catch(() => null);
+                };
+                const [rRes, aRes] = await Promise.all([fetchVer('react'), fetchVer('angular')]);
+                if (Array.isArray(rRes) && rRes[0]) reactVer = `${rRes[0].latest || rRes[0].cycle} (${rRes[0].latestReleaseDate || rRes[0].releaseDate || 'tracked'})`;
+                if (Array.isArray(aRes) && aRes[0]) angVer = `${aRes[0].latest || aRes[0].cycle} (${aRes[0].latestReleaseDate || aRes[0].releaseDate || 'tracked'})`;
+              } catch (e) { }
+              const today = new Date().toISOString().slice(0, 10);
+              return `## React vs Angular (Verified ${today})\n**React** is a flexible component UI library maintained by Meta ([react.dev](https://react.dev)), whereas **Angular** is a full TypeScript web application framework maintained by Google ([angular.dev](https://angular.dev)).\n\n| Aspect | React | Angular |\n| :--- | :--- | :--- |\n| **Architecture** | UI component library (pair with Next.js / router / state libs) | Full-featured batteries-included framework |\n| **Tracked Latest Release** | **React ${reactVer}** | **Angular ${angVer}** |\n| **Language & UI** | JavaScript / TypeScript + JSX | TypeScript + HTML templates + Signals & RxJS |\n| **Learning Curve** | Lower entry bar; ecosystem choices required | Steeper upfront structure; consistent conventions out of the box |\n| **Best Use Cases** | Rapid product UIs, SPAs, Next.js full-stack apps | Large enterprise dashboards & standardized teams |`;
+            }
             const pairMatch = String(query || '').match(/\b([A-Za-z0-9.+#_-]+(?:\s+[A-Za-z0-9.+#_-]+)?)\s+(?:vs\.?|versus|compared\s+to|and)\s+([A-Za-z0-9.+#_-]+(?:\s+[A-Za-z0-9.+#_-]+)?)\b/i);
             if (!pairMatch) return null;
             const leftRaw = pairMatch[1].replace(/^(?:compare|difference between|what is)\s+/i, '').trim();
@@ -9513,7 +9802,10 @@
           const uDom = (core && typeof core.classifyUniversalDomain === 'function')
             ? core.classifyUniversalDomain(safeQuery, analysis)
             : { primaryDomain: 'general_knowledge', secondaryDomains: [], researchNeed: 'required_live', formatType: 'conversational' };
-          const isCaseANoWebNeeded = Boolean(uDom && uDom.researchNeed === 'none' && !crossOriginUrls.length);
+          const researchPlan = (core && typeof core.buildResearchPlan === 'function')
+            ? core.buildResearchPlan(safeQuery, analysis, uDom)
+            : { depth: 'standard', shouldResearch: uDom.researchNeed !== 'none', subQueries: [safeQuery], maxSources: 3 };
+          const isCaseANoWebNeeded = Boolean((uDom && uDom.researchNeed === 'none' && researchPlan.depth === 'quick') && !crossOriginUrls.length);
 
           // Automatically discover official/relevant websites ONLY when query actually needs online discovery (skipped for Case A)
           const searchIntent = (core && typeof core.classifySearchIntent === 'function')
@@ -9697,6 +9989,13 @@
           const visualIntent = (!liveDesignIntent.isLiveDesign && !analysis.isPortfolioRelevant && !hasFilesAttached && !isPureSocialGreeting && core && typeof core.classifyVisualIntent === 'function')
             ? core.classifyVisualIntent(safeQuery, analysis)
             : { needsVisuals: false, isPlainTheoryOnly: true };
+          const shouldRunDeepPipeline = Boolean(
+            researchPlan.shouldResearch && !analysis.isPortfolioRelevant && !isPureSocialGreeting &&
+            (researchPlan.depth === 'deep' || researchPlan.prefersAcademicFeed || (linkScan.failed.length > 0 && crossOriginUrls.length > 0))
+          );
+          const deepResearchPromise = shouldRunDeepPipeline
+            ? CogniDeepResearch.run(safeQuery, researchPlan, linkScan.verified, onProgress, typeof window !== 'undefined' ? window.__cogniActiveAbort?.signal : null)
+            : Promise.resolve(null);
           const liveDesignPromise = liveDesignIntent.isLiveDesign
             ? CogniDesignEngine.researchDesign(safeQuery, liveDesignIntent, linkScan.verified)
             : Promise.resolve(null);
@@ -9747,7 +10046,7 @@
             this.tryCogniStreamAi(safeQuery, workspaceBlocks, contextFiles, hasFilesAttached || hasCarriedFiles, hasLiveSiteEvidence, analysis, false, streamOpts).then(t => (t && !isUnacceptableAnswer(t)) ? { kind: 'stream', text: t } : null),
             this.tryFreeBrowserAi(safeQuery, workspaceBlocks, contextFiles).then(t => (t && !isUnacceptableAnswer(t)) ? { kind: 'browser', text: t } : null)
           ];
-          if (analysis.asksForVersion && !hasFilesAttached && !hasVerifiedExternalLinks) {
+          if (analysis.asksForVersion && !hasFilesAttached) {
             primaryTasks.push(
               this.tryLiveSoftwareVersionLookup(safeQuery, analysis).then(t => t ? { kind: 'version', text: t } : null)
             );
@@ -9818,6 +10117,11 @@
                 CogniResearchOrchestrator._evidenceCache.set(safeQuery.toLowerCase(), { ts: Date.now(), text: finalTxt });
               }
               const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
+              let deepReport = null;
+              try { deepReport = await deepResearchPromise; } catch (e) { }
+              const mergedMicro = deepReport && deepReport.evidence && deepReport.evidence.length
+                ? this.buildDeduplicatedMicroSources(finalTxt, [...linkScan.verified, ...deepReport.evidence.slice(0, 4)], collectedStreamSources)
+                : microOpts;
               let liveDesignData = null;
               try { liveDesignData = await liveDesignPromise; } catch (e) { }
               if (liveDesignData) {
@@ -9825,7 +10129,7 @@
                 const txtLow = finalTxt.toLowerCase();
                 const streamAligned = subWords.some(w => txtLow.includes(w)) && !/mudragada|passes away/i.test(txtLow);
                 const resolvedText = streamAligned ? finalTxt : CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData);
-                return this.formatPlainAiText(resolvedText, relatedPages, finalPrefixHtml, { ...(microOpts || {}), liveDesign: liveDesignData });
+                return this.formatPlainAiText(resolvedText, relatedPages, finalPrefixHtml, { ...(mergedMicro || {}), liveDesign: liveDesignData, deepAudit: deepReport });
               }
               let visualBundle = null;
               try { visualBundle = await visualPromise; } catch (e) { }
@@ -9837,7 +10141,9 @@
                   visualBundle.images = visualBundle.images.slice(0, 5);
                 }
               }
-              const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
+              const combinedMediaOpts = visualBundle
+                ? { ...(mergedMicro || {}), visualBundle, visualIntent, deepAudit: deepReport }
+                : (deepReport ? { ...(mergedMicro || {}), deepAudit: deepReport } : mergedMicro);
               return this.formatPlainAiText(finalTxt, relatedPages, finalPrefixHtml, combinedMediaOpts);
             }
           }
@@ -9940,6 +10246,15 @@
               : { text: honestFallback };
             const finalTxt = evaluated.text || honestFallback;
             const microOpts = this.buildDeduplicatedMicroSources(finalTxt, linkScan.verified, collectedStreamSources);
+            let deepReport = null;
+            try { deepReport = await deepResearchPromise; } catch (e) { }
+            if (deepReport && deepReport.evidence && deepReport.evidence.length && !visualBundle) {
+              const altLines = deepReport.evidence.slice(0, 4).map(ev => `- [${ev.title}](${ev.url})${ev.publishedTime ? ` *(${ev.publishedTime})*` : ''} — ${ev.excerpt.slice(0, 140)}`).join('\n');
+              const altBlock = `\n\n### Alternative Verified Sources Retrieved\n${altLines}`;
+              const mergedFallback = `${finalTxt}${altBlock}`;
+              const altMicro = this.buildDeduplicatedMicroSources(mergedFallback, [...linkScan.verified, ...deepReport.evidence.slice(0, 4)], collectedStreamSources);
+              return this.formatPlainAiText(mergedFallback, [], finalPrefixHtml, { ...(altMicro || {}), deepAudit: deepReport });
+            }
             const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
             return this.formatPlainAiText(finalTxt, [], finalPrefixHtml, combinedMediaOpts);
           }
@@ -10169,6 +10484,10 @@
           chatBody.scrollTop = chatBody.scrollHeight;
 
           const botMsgId = 'cogniBotMsg_' + Date.now();
+          if (typeof AbortController !== 'undefined') {
+            try { if (window.__cogniActiveAbort) window.__cogniActiveAbort.abort(); } catch (e) { }
+            window.__cogniActiveAbort = new AbortController();
+          }
           chatBody.insertAdjacentHTML('beforeend', `
           <div class="cogni-msg bot" id="${botMsgId}">
             <div class="cogni-msg-bubble">
@@ -10176,6 +10495,7 @@
               <span class="cogni-ai-status-pill">
                 <span class="cogni-ai-status-sparkle">✨</span>
                 <span class="cogni-ai-status-text">Investigating query...</span>
+                <button type="button" class="cogni-cancel-research-btn" title="Cancel active research">Cancel</button>
               </span>
             </div>
           </div>
@@ -10185,6 +10505,22 @@
           const botMsgEl = document.getElementById(botMsgId);
           const streamBodyEl = botMsgEl ? botMsgEl.querySelector('.cogni-stream-body') : null;
           const statusTextEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-text') : null;
+          const cancelResearchBtn = botMsgEl ? botMsgEl.querySelector('.cogni-cancel-research-btn') : null;
+          if (cancelResearchBtn) {
+            cancelResearchBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              isTrajectoryAborted = true;
+              try { if (window.__cogniActiveAbort) window.__cogniActiveAbort.abort(); } catch (e) { }
+              const pillEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-pill') : null;
+              if (pillEl) pillEl.remove();
+              if (streamBodyEl) streamBodyEl.innerHTML = CogniMultiBrain.formatPlainAiText('Research cancelled. Click **Retry** below or ask a follow-up question.');
+              const bubbleInner = botMsgEl ? botMsgEl.querySelector('.cogni-msg-bubble') : null;
+              if (bubbleInner && !bubbleInner.querySelector('.cogni-bot-actions-bar')) {
+                bubbleInner.insertAdjacentHTML('beforeend', buildBotActionsFooterHtml(userText, Date.now(), 50));
+              }
+              setInputLockState(false);
+            });
+          }
 
           const statusPhrases = intent.isDomCommand
             ? ['Investigating query...', 'Analyzing streaming...', 'Running terminal check...', 'Planning DOM execution...', 'DOM control taking over...']

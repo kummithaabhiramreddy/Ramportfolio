@@ -1854,6 +1854,241 @@
     };
   }
 
+  function isSafePublicUrl(rawUrl) {
+    try {
+      const u = new URL(String(rawUrl || '').trim());
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      if (u.username || u.password) return false;
+      const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (!host) return false;
+      if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false;
+      if (/^(?:127\.|10\.|0\.|169\.254\.|192\.168\.)/.test(host)) return false;
+      const m172 = host.match(/^172\.(\d+)\./);
+      if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return false;
+      if (host === '::1' || /^(?:fe80|fc00|fd[0-9a-f]{2}|::ffff:(?:127|10|192\.168))\b/i.test(host)) return false;
+      return host.includes('.');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function scoreSourceTrust(sourceMeta = {}, queryTokens = []) {
+    const rawUrl = String(sourceMeta.url || '').trim();
+    const title = String(sourceMeta.title || '').trim();
+    const snippet = String(sourceMeta.snippet || sourceMeta.excerpt || '').trim();
+    const pubDate = String(sourceMeta.publishedTime || '').trim();
+    let host = '';
+    try { host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { }
+
+    const isWikipedia = /^(?:[a-z]+\.)?wiki(?:pedia|data|media)\.org$/i.test(host);
+    const isGovEdu = /\.(?:gov|gov\.in|edu|edu\.in|ac\.in)$/i.test(host);
+    const isOfficialDocs = /^(?:docs\.python\.org|python\.org|react\.dev|angular\.dev|angular\.io|nodejs\.org|developer\.mozilla\.org|platform\.openai\.com|openai\.com|developer\.android\.com|srkrec\.ac\.in|srkrec\.edu\.in|srkrcodingclub\.in|srkrexams\.in|arxiv\.org|api\.openalex\.org|openalex\.org|endoflife\.date)$/i.test(host);
+    const isPrimaryOfficial = Boolean(isGovEdu || isOfficialDocs);
+
+    let score = 35;
+    if (isPrimaryOfficial) score += 35;
+    else if (isWikipedia) score += 18;
+    else if (/^(?:github\.com|reuters\.com|bbc\.com|apnews\.com|nature\.com|ieee\.org|acm\.org)$/i.test(host)) score += 26;
+    if (/\b(?:shiksha|collegedunia|careers360|quora|pinterest)\b/i.test(host)) score -= 18;
+
+    const hay = `${host} ${title} ${snippet}`.toLowerCase();
+    let hits = 0;
+    (queryTokens || []).forEach(t => { if (t && t.length >= 3 && hay.includes(t.toLowerCase())) hits++; });
+    score += Math.min(20, hits * 5);
+
+    if (pubDate) score += 6;
+    if (snippet.length >= 120) score += 4;
+    score = Math.max(0, Math.min(100, score));
+
+    const authorityTier = isPrimaryOfficial
+      ? 'primary_official'
+      : (isWikipedia ? 'reputable_reference' : (score >= 58 ? 'academic_docs' : 'secondary'));
+
+    const rationale = isPrimaryOfficial
+      ? 'Primary institutional / official documentation'
+      : (isWikipedia ? 'Supporting encyclopedia reference (verify against primary sources when available)' : 'Web / secondary source');
+
+    return { authorityTier, score, isWikipedia, isPrimaryOfficial, host, rationale };
+  }
+
+  function buildResearchPlan(query, analysis = null, uDom = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+    const d = uDom || classifyUniversalDomain(raw, a);
+
+    const explicitDeep = /\b(deep\s*research|research\s+completely|investigate\s+thoroughly|comprehensive\s+report|full\s+research|complete\s+analysis|latest\s+ai\s+research|recent\s+research|conflict(?:ing|s)?)\b/i.test(low);
+    const liveTechCompare = Boolean(a.isComparison && /\b(react|angular|vue|next|svelte|python|node|django|spring|kubernetes|docker)\b/i.test(low));
+    const simpleDefOrNoWeb = (d.researchNeed === 'none' && !explicitDeep && !(a.urls && a.urls.length) && !liveTechCompare);
+
+    let depth = 'standard';
+    if (simpleDefOrNoWeb) depth = 'quick';
+    else if (explicitDeep || d.recommendedVisual === 'political_architecture' || (/\bsrkr\b/i.test(low) && /\b(completely|everything|overview|structure|faculty)\b/i.test(low))) depth = 'deep';
+
+    const topicClean = raw
+      .replace(/https?:\/\/\S+/gi, '')
+      .replace(/^(?:research|investigate|find\s+information\s+about|tell\s+me\s+about|explain|compare)\s+(?:the\s+)?/i, '')
+      .replace(/[?.!]+$/g, '')
+      .trim() || raw;
+
+    const subQueries = [];
+    const checkItems = [];
+
+    if (depth === 'deep') {
+      if (/\bsrkr\b/i.test(low) && !/\bcoding\s*club\b/i.test(low)) {
+        subQueries.push(
+          'SRKR Engineering College official identity accreditation',
+          'SRKR Engineering College departments courses faculty leadership',
+          'SRKR Engineering College placements research student clubs'
+        );
+        checkItems.push('Official institutional domain & accreditation', 'Academic departments & leadership', 'Placements, events & official announcements');
+      } else if (/\b(?:latest|recent)\s+ai\s+research|\bai\s+research\b/i.test(low)) {
+        subQueries.push(
+          'Artificial intelligence',
+          'Large language model'
+        );
+        checkItems.push('Publication dates & authors', 'Primary research preprints / peer-reviewed venues', 'Recent milestones vs older work');
+      } else if (/\bjana\s*sena|mla|mp\b/i.test(low)) {
+        subQueries.push(
+          'Janasena Party official MLAs Andhra Pradesh Assembly',
+          'Janasena Party Lok Sabha MPs cabinet ministers'
+        );
+        checkItems.push('Current elected constituency rosters', 'Verification date', 'Party vs Government roles');
+      } else {
+        subQueries.push(topicClean, `${topicClean} official documentation statistics`, `${topicClean} recent updates`);
+        checkItems.push('Primary source identity', 'Dates & factual numbers', 'Cross-source consistency');
+      }
+    } else if (depth === 'standard') {
+      if (a.isComparison) {
+        const parts = topicClean.split(/\s+(?:vs\.?|versus|compared\s+to|and)\s+/i).filter(Boolean);
+        if (parts.length >= 2) {
+          subQueries.push(`${parts[0].trim()} official documentation`, `${parts[1].trim()} official documentation`, topicClean);
+        } else {
+          subQueries.push(topicClean);
+        }
+        checkItems.push('Current release versions', 'Architecture & key feature differences', 'Official docs citations');
+      } else {
+        subQueries.push(topicClean);
+        checkItems.push('Primary / official page match', 'Publication or verification date', 'Claim verification');
+      }
+    }
+
+    return {
+      depth,
+      shouldResearch: depth !== 'quick' || Boolean(a.urls && a.urls.length),
+      maxSources: depth === 'deep' ? 5 : (depth === 'standard' ? 3 : 0),
+      topic: topicClean,
+      subQueries: Array.from(new Set(subQueries)).slice(0, 4),
+      checkItems,
+      needsFreshDates: Boolean(a.asksForVersion || /\b(latest|current|recent|today|2026|2027|faculty|members|research)\b/i.test(low)),
+      prefersAcademicFeed: /\b(research\s+papers?|latest\s+ai\s+research|arxiv|preprint|study|studies)\b/i.test(low)
+    };
+  }
+
+  function crossVerifyClaims(evidenceList = [], query = '') {
+    const today = new Date().toISOString().slice(0, 10);
+    const qTokens = extractTopicKeywords(query || '');
+    const cleaned = [];
+    const seenFingerprints = new Set();
+
+    (evidenceList || []).forEach((ev, idx) => {
+      if (!ev) return;
+      const rawUrl = String(ev.url || '').trim();
+      const rawBody = String(ev.excerpt || ev.snippet || '').trim();
+      if (!rawBody) return;
+      const sanitized = sanitizeUntrustedContent(rawBody, rawUrl || `source_${idx}`);
+      const safeBody = sanitized.cleanText;
+      const fingerprint = safeBody.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 90);
+      const isSyndicatedMirror = fingerprint.length >= 40 && seenFingerprints.has(fingerprint);
+      if (fingerprint.length >= 40) seenFingerprints.add(fingerprint);
+
+      const trust = scoreSourceTrust({ url: rawUrl, title: ev.title, snippet: safeBody, publishedTime: ev.publishedTime }, qTokens);
+      cleaned.push({
+        id: `ev_${idx}`,
+        title: String(ev.title || trust.host || 'Source').slice(0, 120),
+        publisher: String(ev.publisher || trust.host || 'Web Source').slice(0, 80),
+        url: rawUrl,
+        publishedTime: String(ev.publishedTime || '').slice(0, 32),
+        retrievedAt: String(ev.retrievedAt || today).slice(0, 20),
+        excerpt: safeBody.slice(0, 1600),
+        authorityTier: trust.authorityTier,
+        trustScore: trust.score,
+        isPrimaryOfficial: trust.isPrimaryOfficial,
+        isWikipedia: trust.isWikipedia,
+        isIndependent: !isSyndicatedMirror,
+        hadInjection: sanitized.hadInjection
+      });
+    });
+
+    // Extract dated version / numeric claims to detect cross-source agreement or conflict
+    const claimMap = new Map(); // metricKey -> [{ value, ev }]
+    const verRe = /\b([A-Z][a-zA-Z0-9.+_-]{1,18})\s+(?:v|version)?\s*(\d+\.\d+(?:\.\d+)?)\b/g;
+    const countRe = /\b(\d{1,4})\s+(faculty|students?|mlas?|mps?|seats?|Patents?|projects?|papers?|offers?)\b/gi;
+
+    cleaned.forEach(ev => {
+      if (!ev.isIndependent) return;
+      let m;
+      while ((m = verRe.exec(ev.excerpt)) !== null) {
+        const key = `version:${m[1].toLowerCase()}`;
+        if (!qTokens.includes(m[1].toLowerCase()) && !/python|react|angular|node|typescript|next/i.test(m[1])) continue;
+        if (!claimMap.has(key)) claimMap.set(key, []);
+        claimMap.get(key).push({ label: `${m[1]} version`, value: m[2], ev });
+      }
+      while ((m = countRe.exec(ev.excerpt)) !== null) {
+        const key = `count:${m[2].toLowerCase().replace(/s$/, '')}`;
+        if (!claimMap.has(key)) claimMap.set(key, []);
+        claimMap.get(key).push({ label: `${m[2].toLowerCase()} count`, value: m[1], ev });
+      }
+    });
+
+    const claims = [];
+    const conflicts = [];
+    claimMap.forEach((entries, key) => {
+      const byVal = new Map();
+      entries.forEach(en => {
+        if (!byVal.has(en.value)) byVal.set(en.value, []);
+        byVal.get(en.value).push(en.ev);
+      });
+      if (byVal.size > 1) {
+        const vals = Array.from(byVal.entries());
+        const [valA, evsA] = vals[0];
+        const [valB, evsB] = vals[1];
+        conflicts.push({
+          topic: entries[0].label,
+          claimA: valA,
+          sourceA: evsA[0].title,
+          urlA: evsA[0].url,
+          dateA: evsA[0].publishedTime || evsA[0].retrievedAt,
+          claimB: valB,
+          sourceB: evsB[0].title,
+          urlB: evsB[0].url,
+          dateB: evsB[0].publishedTime || evsB[0].retrievedAt,
+          resolutionNote: `Sources report differing figures (${valA} vs ${valB}); compare dates & primary links.`
+        });
+      } else {
+        const [val, evs] = Array.from(byVal.entries())[0];
+        const distinctHosts = Array.from(new Set(evs.map(e => e.publisher)));
+        claims.push({
+          claim: `${entries[0].label}: ${val}`,
+          supportCount: distinctHosts.length,
+          status: distinctHosts.length >= 2 || evs.some(e => e.isPrimaryOfficial) ? 'verified' : 'reported',
+          sourceKind: evs.some(e => e.isPrimaryOfficial) ? 'primary' : 'secondary',
+          sources: evs.slice(0, 3).map(e => ({ title: e.title, url: e.url, publishedTime: e.publishedTime, retrievedAt: e.retrievedAt }))
+        });
+      }
+    });
+
+    return {
+      evidence: cleaned.sort((a, b) => b.trustScore - a.trustScore),
+      claims: claims.slice(0, 8),
+      conflicts: conflicts.slice(0, 4),
+      independentSourceCount: cleaned.filter(e => e.isIndependent).length,
+      hasPrimaryOfficial: cleaned.some(e => e.isPrimaryOfficial),
+      hadPromptInjectionBlocked: cleaned.some(e => e.hadInjection),
+      retrievedAt: today
+    };
+  }
+
   return {
     normalizeText,
     normalizeForIntent,
@@ -1862,6 +2097,10 @@
     containsSecret,
     detectPromptInjection,
     sanitizeUntrustedContent,
+    isSafePublicUrl,
+    scoreSourceTrust,
+    buildResearchPlan,
+    crossVerifyClaims,
     parseMathExpressionSafe,
     parseExplicitCalendarDate,
     evaluateMathOrDate,

@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T11:04:04.517Z",
+  "generatedAt": "2026-12-20T13:26:02.168Z",
   "liveMode": true,
-  "passed": 29,
+  "passed": 30,
   "failed": 0,
-  "total": 29,
+  "total": 30,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.09ms avg/turn (9.0ms for 100 runs)",
+      "actualResponse": "0.085ms avg/turn (8.5ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -240,11 +240,20 @@
       "improvementRequired": "None"
     },
     {
+      "testId": "DEEP-RESEARCH-01",
+      "category": "Autonomous deep research, SSRF guard, planner & cross-verification",
+      "userInput": "Planner (quick/std/deep) | Trust score | Conflict detection + Injection | SSRF 400 | React vs Angular",
+      "expectedBehavior": "Depth routing, SSRF private-IP rejection, primary>wiki trust, contradiction + injection flags, live comparison",
+      "actualResponse": "ssrf=true(400), deep=deep/deep, conflicts=1, inj=true, reactAng=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
       "testId": "LIVE-01",
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[473ms, http=200, score=10/10] Python is a popular, high-level programming language known for its simple and readable syntax. It allows you ",
+      "actualResponse": "[1309ms, http=200, score=10/10] **Python is a high-level, general-purpose programming language known for its simple, readable syntax.** It a",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -253,7 +262,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[335ms, http=200, score=10/10] **DBMS Normalization** A systematic process of organizing database tables to reduce redundancy and improve da",
+      "actualResponse": "[1140ms, http=200, score=10/10] ## 💡 A crisp 2-mark answer for DBMS Normalization with one tiny e > a crisp 2-mark answer for DBMS Normaliz",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -262,7 +271,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1632ms, http=200, score=10/10] **Direct Answer** HackOverflow does not have a single, fixed calendar day that repeats every year. The event",
+      "actualResponse": "[1044ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
       "status": "PASS",
       "improvementRequired": "None"
     }
