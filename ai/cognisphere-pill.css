@@ -4701,6 +4701,242 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
   text-decoration: underline;
 }
 
+/* ==================== LIVE DESIGN ENGINE & ORGANIZATIONAL ARCHITECTURES ==================== */
+.cogni-design-card {
+  margin: 8px 0;
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 13px;
+  padding: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+.cogni-design-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.cogni-design-tabs {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cogni-design-tab {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.cogni-design-tab.active {
+  background: rgba(0, 230, 118, 0.15);
+  border-color: rgba(0, 230, 118, 0.45);
+  color: #6ee7b7;
+}
+
+.cogni-design-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cogni-design-btn {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cogni-design-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cogni-design-tier {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 7px 9px;
+}
+
+.cogni-design-tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.cogni-design-tier-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #93c5fd;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 99px;
+  padding: 1px 7px;
+}
+
+.cogni-design-connector {
+  width: 2px;
+  height: 10px;
+  margin: 0 auto;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.65), rgba(0, 230, 118, 0.65));
+}
+
+.cogni-profile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cogni-profile-card {
+  flex: 1 1 146px;
+  max-width: 215px;
+  min-width: 132px;
+  background: #171922;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.cogni-profile-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.cogni-profile-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #93c5fd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cogni-profile-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.cogni-profile-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cogni-profile-role {
+  font-size: 9.5px;
+  color: #6ee7b7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cogni-profile-place {
+  font-size: 9.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cogni-design-show-more {
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #38bdf8;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cogni-design-search-row {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.cogni-design-search-input {
+  flex: 1 1 160px;
+  background: #171922;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  outline: none;
+}
+
+.cogni-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-left: 2px solid rgba(0, 230, 118, 0.55);
+  padding-left: 11px;
+  margin: 4px 0;
+}
+
+.cogni-timeline-item {
+  background: #171922;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  padding: 7px 9px;
+  cursor: pointer;
+}
+
+.cogni-design-sources {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  color: #94a3b8;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.cogni-design-sources a {
+  color: #38bdf8;
+  text-decoration: none;
+}
+
 @media (max-width: 768px) {
   .cogni-visual-img-card {
     flex: 0 0 118px;

@@ -138,12 +138,32 @@ const providers = {
       return fullText;
     },
   },
+  ollama: {
+    enabled: () => /^https?:\/\//i.test(String(process.env.OLLAMA_URL || "").trim()),
+    async ask({ system, messages }) {
+      const base = String(process.env.OLLAMA_URL || "").trim().replace(/\/+$/, "");
+      const model = process.env.OLLAMA_MODEL || "llama3.2";
+      const r = await fetch(`${base}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          messages: [{ role: "system", content: system + IDENTITY_GUARD }, ...messages],
+        }),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+      if (!r.ok) throw new Error("ollama_error");
+      const j = await r.json();
+      return (j && j.message && j.message.content) || "";
+    },
+  },
 };
 
-// Route code/technical queries toward code-strong provider first, then failover silently.
+// Route code/technical queries toward code-strong provider first, then failover silently (including free self-hosted Ollama if set).
 function order(question) {
   const codey = /```|\b(code|bug|error|function|python|java|javascript|typescript|sql|api|regex|algorithm)\b/i.test(question);
-  const primary = (codey ? ["openai", "gemini"] : ["gemini", "openai"]).filter((n) => providers[n].enabled());
+  const primary = (codey ? ["openai", "gemini", "ollama"] : ["gemini", "openai", "ollama"]).filter((n) => providers[n].enabled());
   return [...primary, "cognisphereStream"];
 }
 
@@ -194,8 +214,12 @@ module.exports = async (req, res) => {
     return res.status(200).json({ text: analysis.mathOrDateResult });
   }
 
+  const universalDomain = typeof CogniCore.classifyUniversalDomain === "function"
+    ? CogniCore.classifyUniversalDomain(lastUserContent, analysis)
+    : null;
+
   const enrichedSystem = [
-    CogniCore.buildSystemPrompt({ analysis, query: lastUserContent }),
+    CogniCore.buildSystemPrompt({ analysis, universalDomain, query: lastUserContent }),
     system ? CogniCore.redactSecrets(String(system).slice(0, 2200)).text : "",
   ]
     .filter(Boolean)
@@ -203,14 +227,17 @@ module.exports = async (req, res) => {
     .slice(0, 3800);
 
   for (const name of order(lastUserContent)) {
-    try {
-      const text = await providers[name].ask({ system: enrichedSystem, messages: clean, attachments: cleanAttachments });
-      const evaluated = CogniCore.evaluateResponse(text, { analysis, sourceMode: "live" });
-      const sanitized = scrubIdentity(evaluated.text || text);
-      if (sanitized) return res.status(200).json({ text: sanitized });
-    } catch (e) {
-      // Logged server-side only; never leaked to client response.
-      console.error("background-router", e.message);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = await providers[name].ask({ system: enrichedSystem, messages: clean, attachments: cleanAttachments });
+        const evaluated = CogniCore.evaluateResponse(text, { analysis, sourceMode: "live" });
+        const sanitized = scrubIdentity(evaluated.text || text);
+        if (sanitized) return res.status(200).json({ text: sanitized });
+        break;
+      } catch (e) {
+        console.error(`background-router[${name}#${attempt + 1}]`, e.message);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 320));
+      }
     }
   }
   return res.status(502).json({

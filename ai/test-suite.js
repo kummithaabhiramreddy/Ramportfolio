@@ -812,6 +812,228 @@ async function runCoreSuite() {
       pass: visualPass,
       improvement: 'Inspect classifyVisualIntent / buildBstStructure in cogni-core.js and CogniVisualEngine in cognisphere-pill.js'
     });
+
+    // 24. Master Live Design & Research Engine (Political Party, Org Charts, Govt, College, Timeline, Schema Validation & No Clutter)
+    const ldJsp = CogniCore.classifyLiveDesignIntent("Show Pawan Kalyan party's complete MLA and MP architecture.");
+    const ldSrkr = CogniCore.classifyLiveDesignIntent('Design SRKR College structure.');
+    const ldGovt = CogniCore.classifyLiveDesignIntent('Show Indian government architecture.');
+    const ldGoogle = CogniCore.classifyLiveDesignIntent('Design Google company organizational architecture.');
+    const ldAiArch = CogniCore.classifyLiveDesignIntent('Explain complete AI system architecture.');
+    const ldBst = CogniCore.classifyLiveDesignIntent('Design a binary search tree.');
+    const ldDb = CogniCore.classifyLiveDesignIntent('Explain database architecture.');
+    const ldLaptop = CogniCore.classifyLiveDesignIntent('Compare top programming laptops.');
+    const ldGeo = CogniCore.classifyLiveDesignIntent('Geographic representation of constituencies in Andhra Pradesh');
+    const ldPlain = CogniCore.classifyLiveDesignIntent('What is artificial intelligence?');
+
+    const xssSchema = CogniCore.validateDesignSchema({
+      designType: 'company_org',
+      title: '<script>alert(1)</script>Google Org',
+      groups: [{
+        label: 'Leadership <b>Tier</b>',
+        items: [
+          { name: 'Sundar Pichai', role: 'CEO', thumb: 'javascript:alert(1)', verifiedPhoto: true },
+          { name: '', role: 'Invalid Empty Name' }
+        ]
+      }],
+      sources: [{ name: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Google' }, { name: 'Bad', url: 'javascript:void(0)' }]
+    });
+
+    let badDesignStatus = 0;
+    const mockDRes = {
+      setHeader() {},
+      status(c) { badDesignStatus = c; return this; },
+      json() { return this; },
+      end() { return this; }
+    };
+    await mediaHandler({ method: 'POST', headers: {}, body: { action: 'design_research', query: '' } }, mockDRes);
+
+    const prevFDesign = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async (url, opts) => {
+      const u = String(url || '');
+      if (u.includes('/api/media') && opts && typeof opts.body === 'string' && opts.body.includes('design_research')) {
+        let reqQ = '';
+        try { reqQ = JSON.parse(opts.body).query || ''; } catch (e) {}
+        if (/pawan|jana\s*sena/i.test(reqQ)) {
+          return {
+            ok: true,
+            json: async () => ({
+              ok: true,
+              design: CogniCore.validateDesignSchema({
+                designType: 'political_architecture',
+                title: 'Janasena Party — Leadership, Government & Legislative Architecture',
+                subtitle: 'Verified public & parliamentary hierarchy',
+                recommendedLayout: 'hierarchy',
+                availableLayouts: ['hierarchy', 'cards', 'network', 'map'],
+                groups: [
+                  { id: 'leadership', label: 'Party Leadership & PAC', tier: 'Party', items: [{ name: 'Pawan Kalyan', role: 'Party President', org: 'Janasena Party', thumb: 'https://upload.wikimedia.org/wikipedia/commons/pawan.jpg', verifiedPhoto: true, isVerified: true }] },
+                  { id: 'cabinet', label: 'Government Positions (Coalition Ministry)', tier: 'Cabinet', items: [{ name: 'Nadendla Manohar', role: 'Minister', constituency: 'Tenali', isVerified: true }] },
+                  { id: 'mlas', label: 'Andhra Pradesh Legislative Assembly (MLAs)', tier: 'Legislative', items: [{ name: 'Kandula Durgesh', role: 'MLA', constituency: 'Nidadavole', isVerified: true }] },
+                  { id: 'mps', label: 'Parliamentary Representatives (MPs)', tier: 'Lok Sabha', items: [{ name: 'Tangella Uday Srinivas', role: 'Lok Sabha MP', constituency: 'Kakinada', isVerified: true }] }
+                ],
+                markers: [{ name: 'Pithapuram (AP)', lat: 17.116, lon: 82.253 }],
+                sources: [{ name: 'Wikipedia — Janasena Party', url: 'https://en.wikipedia.org/wiki/Janasena_Party' }],
+                limitations: 'Rajya Sabha MPs: 0 currently verified.'
+              })
+            })
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({ ok: false }) };
+      }
+      if (u.includes('en.wikipedia.org/w/api.php') && u.includes('16th')) {
+        return {
+          ok: true,
+          json: async () => ({
+            parse: {
+              wikitext: {
+                '*': '|-\n| Kakinada district\n| Pithapuram\n| [[Pawan Kalyan]]\n| [[Janasena Party]]\n|-\n| Guntur district\n| Tenali\n| [[Nadendla Manohar]]\n| [[Janasena Party]]\n|-\n| East Godavari district\n| Nidadavole\n| [[Kandula Durgesh]]\n| [[Janasena Party]]\n'
+              }
+            }
+          })
+        };
+      }
+      if (u.includes('en.wikipedia.org/w/api.php') && u.includes('Janasena')) {
+        return {
+          ok: true,
+          json: async () => ({
+            parse: {
+              wikitext: {
+                '*': '|-\n| [[Nadendla Manohar]] || Chairman PAC\n'
+              }
+            }
+          })
+        };
+      }
+      if (u.includes('en.wikipedia.org/w/api.php')) {
+        return {
+          ok: true,
+          json: async () => ({
+            parse: { wikitext: { '*': '' }, sections: [] },
+            query: {
+              pages: {
+                1: {
+                  title: 'Google',
+                  fullurl: 'https://en.wikipedia.org/wiki/Google',
+                  extract: 'Google LLC is an American multinational technology company led by Sundar Pichai.'
+                }
+              }
+            }
+          })
+        };
+      }
+      if (u.includes('cognisphereai.vercel.app')) {
+        return {
+          ok: true,
+          text: async () => `data: ${JSON.stringify({ text: 'Jana Sena Party elected 21 MLAs and 2 Lok Sabha MPs in 2024.' })}\n`
+        };
+      }
+      return { ok: false, text: async () => '', json: async () => ({}) };
+    };
+
+    const rJsp = await sandbox.__CMB.ask("Show Pawan Kalyan party's complete MLA and MP architecture.", null, null, null);
+    const rSrkrDesign = await sandbox.__CMB.ask('Design SRKR College structure.', null, null, null);
+    const rGovtDesign = await sandbox.__CMB.ask('Show Indian government architecture.', null, null, null);
+    const rGoogleDesign = await sandbox.__CMB.ask('Design Google company organizational architecture.', null, null, null);
+    const rPlainTextDesign = await sandbox.__CMB.ask('What is artificial intelligence?', null, null, null);
+    sandbox.fetch = prevFDesign;
+
+    const liveDesignPass =
+      ldJsp.isLiveDesign && ldJsp.designType === 'political_architecture' &&
+      ldSrkr.isLiveDesign && ldSrkr.designType === 'college_org' &&
+      ldGovt.isLiveDesign && ldGovt.designType === 'government_arch' &&
+      ldGoogle.isLiveDesign && ldGoogle.designType === 'company_org' &&
+      ldGeo.isLiveDesign && ldGeo.designType === 'geo_constituencies' &&
+      !ldAiArch.isLiveDesign && !ldBst.isLiveDesign && !ldDb.isLiveDesign && !ldLaptop.isLiveDesign && !ldPlain.isLiveDesign &&
+      xssSchema && !/<script/i.test(xssSchema.title) && xssSchema.groups[0].items.length === 1 && !xssSchema.groups[0].items[0].thumb && xssSchema.sources.length === 1 &&
+      badDesignStatus === 400 &&
+      /cogni-design-card/i.test(rJsp) && /cogni-profile-card/i.test(rJsp) && /cogni-design-tab/i.test(rJsp) && /Party Leadership/i.test(rJsp) && /Andhra Pradesh Legislative Assembly|Andhra Pradesh MLAs/i.test(rJsp) && /Parliamentary/i.test(rJsp) &&
+      /cogni-design-card/i.test(rSrkrDesign) && /SRKR/i.test(rSrkrDesign) &&
+      /cogni-design-card/i.test(rGovtDesign) && /Government/i.test(rGovtDesign) &&
+      /cogni-design-card/i.test(rGoogleDesign) && /Google/i.test(rGoogleDesign) &&
+      !/cogni-design-card|cogni-profile-card/i.test(rPlainTextDesign);
+
+    addResult({
+      id: 'LIVE-DESIGN-01',
+      category: 'Master live design & dynamic research engine',
+      input: 'Jana Sena MLA/MP arch | SRKR structure | India Govt | Google org | Geo constituencies | XSS schema | Plain AI',
+      expected: 'Distinct researched layouts, separated party/gov/MLA/MP tiers, clickable profile cards, schema XSS guard, zero forced clutter',
+      actual: `jsp=${/cogni-design-card/.test(rJsp)}, srkr=${/cogni-design-card/.test(rSrkrDesign)}, govt=${/cogni-design-card/.test(rGovtDesign)}, google=${/cogni-design-card/.test(rGoogleDesign)}, plainClean=${!/cogni-design-card/.test(rPlainTextDesign)}`,
+      pass: liveDesignPass,
+      improvement: 'Inspect classifyLiveDesignIntent / validateDesignSchema in cogni-core.js and CogniDesignEngine in cognisphere-pill.js'
+    });
+
+    // 25. Universal Intelligence, Adaptive Format Selection, Mixed Domains & Timeout Fallback (Mandate 1-14)
+    const uJavaInh = CogniCore.classifyUniversalDomain('Write a Java program for inheritance with output.');
+    const uDbNorm = CogniCore.classifyUniversalDomain('Explain database normalization.');
+    const uPolMem = CogniCore.classifyUniversalDomain('Show the current members of a political party.');
+    const uPersonPk = CogniCore.classifyUniversalDomain('Tell me about Pawan Kalyan.');
+    const uIndGovt = CogniCore.classifyUniversalDomain('Explain the structure of the Indian government.');
+    const uAiDef = CogniCore.classifyUniversalDomain('What is artificial intelligence?');
+    const uFlutterHtml = CogniCore.classifyUniversalDomain('Compare Flutter and HTML.');
+    const uSrkrClub = CogniCore.classifyUniversalDomain('Find information about SRKR Coding Club.');
+    const uMixedElection = CogniCore.classifyUniversalDomain('Explain how AI is used in political election analysis.');
+    const uMixedCollegeSw = CogniCore.classifyUniversalDomain('Design a software architecture for a college management system.');
+
+    // Simulate ALL upstream network calls timing out / failing for Case A + Case D verification
+    const prevFUniv = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async (url) => {
+      const u = String(url || '');
+      if (u.includes('en.wikipedia.org/w/api.php') && u.includes('Pawan%20Kalyan')) {
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                1: {
+                  title: 'Pawan Kalyan',
+                  extract: 'Konidela Pawan Kalyan is an Indian politician, actor, and Deputy Chief Minister of Andhra Pradesh.',
+                  fullurl: 'https://en.wikipedia.org/wiki/Pawan_Kalyan'
+                }
+              }
+            }
+          })
+        };
+      }
+      throw new Error('simulated_provider_timeout');
+    };
+
+    const rJavaOffline = await sandbox.__CMB.ask('Write a Java program for inheritance with output.', null, null, null);
+    const rNormOffline = await sandbox.__CMB.ask('Explain database normalization.', null, null, null);
+    const rFlutterHtmlOffline = await sandbox.__CMB.ask('Compare Flutter and HTML.', null, null, null);
+    const rAiDefOffline = await sandbox.__CMB.ask('What is artificial intelligence?', null, null, null);
+    const rPersonPkOffline = await sandbox.__CMB.ask('Tell me about Pawan Kalyan.', null, null, null);
+    const rAllFailLive = await sandbox.__CMB.ask('What is the latest 2026 score for Mars Rover mission telemetry today?', null, null, null);
+    sandbox.fetch = prevFUniv;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const univPass =
+      uJavaInh.formatType === 'code_output' && uJavaInh.researchNeed === 'none' &&
+      uDbNorm.primaryDomain === 'programming' && uDbNorm.formatType === 'educational' && uDbNorm.researchNeed === 'none' &&
+      (uPolMem.formatType === 'politics_directory' || uPolMem.formatType === 'politics_hierarchy') &&
+      uPersonPk.formatType === 'person_profile' &&
+      uIndGovt.formatType === 'government_hierarchy' &&
+      uAiDef.formatType === 'conversational' && uAiDef.recommendedVisual === 'none' &&
+      uFlutterHtml.formatType === 'comparison_table' && uFlutterHtml.researchNeed === 'none' &&
+      uSrkrClub.researchNeed === 'required_live' &&
+      uMixedElection.isMixedDomain && uMixedElection.allDomains.includes('technology_ai') && uMixedElection.allDomains.includes('politics_government') &&
+      uMixedCollegeSw.isMixedDomain && !CogniCore.classifyLiveDesignIntent('Design a software architecture for a college management system.').isLiveDesign &&
+      /extends\s+Animal/i.test(rJavaOffline) && /cogni-code-card/i.test(rJavaOffline) && !/cogni-design-card|person_profile/i.test(rJavaOffline) &&
+      /1NF|First Normal Form/i.test(rNormOffline) &&
+      /Flutter/i.test(rFlutterHtmlOffline) && /HTML/i.test(rFlutterHtmlOffline) && /<table/i.test(rFlutterHtmlOffline) &&
+      !/cogni-design-card|cogni-diagram-card/i.test(rAiDefOffline) && /Artificial Intelligence/i.test(rAiDefOffline) &&
+      /Pawan Kalyan/i.test(rPersonPkOffline) && /person_profile/i.test(rPersonPkOffline) && new RegExp(todayStr).test(rPersonPkOffline) &&
+      /temporarily unavailable|Retry/i.test(rAllFailLive) && !/mars rover score is/i.test(rAllFailLive);
+
+    addResult({
+      id: 'UNIV-INTELLIGENCE-01',
+      category: 'Universal domains, adaptive formats & timeout resilience',
+      input: 'Mandate 1-14: Java inheritance offline | DB norm | Political members | Pawan Kalyan profile | India Govt | Flutter vs HTML | Mixed domains | All-fail Case D',
+      expected: 'Zero timeout failure on Case A, distinct format per domain, mixed-domain blend, honest Case D fallback',
+      actual: `java=${/extends\s+Animal/.test(rJavaOffline)}, cmp=${/<table/.test(rFlutterHtmlOffline)}, profile=${/person_profile/.test(rPersonPkOffline)}, allFail=${/Retry/.test(rAllFailLive)}, mixed=${uMixedElection.isMixedDomain && uMixedCollegeSw.isMixedDomain}`,
+      pass: univPass,
+      improvement: 'Inspect classifyUniversalDomain in cogni-core.js and CogniResearchOrchestrator in cognisphere-pill.js'
+    });
   }
 }
 

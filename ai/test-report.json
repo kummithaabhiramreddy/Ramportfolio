@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T07:50:15.240Z",
+  "generatedAt": "2026-12-20T11:04:04.517Z",
   "liveMode": true,
-  "passed": 27,
+  "passed": 29,
   "failed": 0,
-  "total": 27,
+  "total": 29,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.072ms avg/turn (7.2ms for 100 runs)",
+      "actualResponse": "0.09ms avg/turn (9.0ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -222,11 +222,29 @@
       "improvementRequired": "None"
     },
     {
+      "testId": "LIVE-DESIGN-01",
+      "category": "Master live design & dynamic research engine",
+      "userInput": "Jana Sena MLA/MP arch | SRKR structure | India Govt | Google org | Geo constituencies | XSS schema | Plain AI",
+      "expectedBehavior": "Distinct researched layouts, separated party/gov/MLA/MP tiers, clickable profile cards, schema XSS guard, zero forced clutter",
+      "actualResponse": "jsp=true, srkr=true, govt=true, google=true, plainClean=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "UNIV-INTELLIGENCE-01",
+      "category": "Universal domains, adaptive formats & timeout resilience",
+      "userInput": "Mandate 1-14: Java inheritance offline | DB norm | Political members | Pawan Kalyan profile | India Govt | Flutter vs HTML | Mixed domains | All-fail Case D",
+      "expectedBehavior": "Zero timeout failure on Case A, distinct format per domain, mixed-domain blend, honest Case D fallback",
+      "actualResponse": "java=true, cmp=true, profile=true, allFail=true, mixed=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
       "testId": "LIVE-01",
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[444ms, http=200, score=10/10] Python is a high-level, general-purpose programming language known for its simple and readable syntax. It all",
+      "actualResponse": "[473ms, http=200, score=10/10] Python is a popular, high-level programming language known for its simple and readable syntax. It allows you ",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -235,7 +253,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1754ms, http=200, score=10/10] ## 💡 A crisp 2-mark answer for DBMS Normalization with one tiny e > a crisp 2-mark answer for DBMS Normaliz",
+      "actualResponse": "[335ms, http=200, score=10/10] **DBMS Normalization** A systematic process of organizing database tables to reduce redundancy and improve da",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -244,7 +262,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1857ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
+      "actualResponse": "[1632ms, http=200, score=10/10] **Direct Answer** HackOverflow does not have a single, fixed calendar day that repeats every year. The event",
       "status": "PASS",
       "improvementRequired": "None"
     }

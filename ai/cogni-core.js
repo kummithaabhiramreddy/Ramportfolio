@@ -1251,11 +1251,13 @@
       excludedTokens = ['college', 'srkr', 'engineering', 'university'];
     }
 
+    const isOrgDesignQ = /\b(organizational|organisation|organization|org\s*chart|mlas?|mps?|party\s+(?:structure|architecture|leadership)|cabinet|ministers?|government\s+architecture|company\s+organizational|college\s+(?:structure|organizational)|timeline|constituenc(?:y|ies))\b/i.test(low);
     const routeMatch = raw.match(/\b(?:directions?|route|distance|travel|go|from)\s+(?:from\s+)?([A-Za-z0-9\s,.'-]{3,55}?)\s+(?:to|until|towards)\s+([A-Za-z0-9\s,.'-]{3,55})$/i);
     const explicitMap = /\b(map|directions?|route|where\s+is|location(?:\s+(?:of|in))?|located|distance\s+(?:from|between)|coordinates?)\b/i.test(low);
     const placeEntity = Boolean(
       !explicitImageOnly &&
       !isTempleQuery &&
+      !isOrgDesignQ &&
       /\b(srkr\s*(?:engineering\s*)?college|srkrec|india|hyderabad|chennai|bengaluru|delhi|mumbai|taj\s+mahal|eiffel\s+tower|railway\s+station|airport)\b/i.test(low) &&
       !/\b(coding\s+club|faculty|syllabus|exam|results?|notes?|marks?|cgpa|sgpa)\b/i.test(low)
     );
@@ -1393,6 +1395,18 @@
     }
     if (analysis.urls && analysis.urls.length) {
       rules.push('Live website analysis: Present a rich, executive structured breakdown of the fetched website with: (1) Page Title & URL, (2) Core Purpose & Overview, (3) Markdown table of Key Pages & Features Overview (`Section / Feature | What It Offers | Typical User Action`), (4) Highlights, Navigation & Events, (5) Forms & Interactive Controls (`How the Site Works` table when controls/forms exist), and (6) Contact / Direct Links. Never output raw scraper markers like `[link]` or `[Main Content]:`.');
+    }
+    const uDom = options.universalDomain || classifyUniversalDomain(options.query || '', analysis);
+    if (uDom && uDom.primaryDomain) {
+      if (uDom.isMixedDomain && uDom.secondaryDomains.length) {
+        rules.push(`Mixed-domain question (${uDom.primaryDomain} + ${uDom.secondaryDomains.join(', ')}): Integrate insights cleanly across these domains using appropriate format sections (e.g. prose + architecture/comparison/calculation) without forcing everything into one rigid card.`);
+      } else if (uDom.formatType === 'creative_format') {
+        rules.push('Creative & communication format: Write cleanly in the exact format requested (email, story, essay, speech, outline, or post) without forcing technical cards or diagrams.');
+      } else if (uDom.formatType === 'politics_directory' || uDom.formatType === 'politics_hierarchy') {
+        rules.push(`Political & governance accuracy: Distinguish verified current officeholders, legislative/parliamentary representatives, and historical facts cleanly, and explicitly state the verification date (${todayIso}).`);
+      } else if (uDom.formatType === 'person_profile') {
+        rules.push('Public profile format: Summarize verified biography, current role/office, career milestones, and key achievements clearly without inventing unverified details.');
+      }
     }
     if (analysis.isFollowUp) {
       rules.push('Follow-up & doubt resolution: The user is asking a doubt or continuation about the immediately preceding conversation turn. Answer specifically using that previous question and answer. If asked to simplify or explain again, use simpler beginner language and a fresh concrete example rather than repeating the old text verbatim.');
@@ -1532,6 +1546,314 @@
     };
   }
 
+  function classifyUniversalDomain(query, analysis = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+    if (!raw || a.intentType === 'empty') {
+      return {
+        primaryDomain: 'general_knowledge',
+        secondaryDomains: [],
+        allDomains: ['general_knowledge'],
+        isMixedDomain: false,
+        intent: 'empty',
+        researchNeed: 'none',
+        requiresCode: false,
+        requiresMath: false,
+        requiresComparison: false,
+        formatType: 'conversational',
+        recommendedVisual: 'none',
+        researchPlan: []
+      };
+    }
+
+    const matched = [];
+    const addDom = (d) => { if (!matched.includes(d)) matched.push(d); };
+
+    if (a.mathOrDateResult || /\b(algebra|calculus|integral|derivative|probability|equation|matrix|variance|standard\s+deviation|logarithm|trigonomet|percentage)\b/i.test(low)) addDom('mathematics');
+    if (a.isCode || /\b(program|code|java|python|javascript|typescript|react|flutter|html|css|sql|c\+\+|inheritance|polymorphism|algorithm|data\s+structure|api|bug|debug|database\s+normali[sz]ation|software\s+architecture)\b/i.test(low)) addDom('programming');
+    if (a.isEducational || /\b(explain|define|definition|types\s+of|marks?|exam|syllabus|concept|dbms|oop|normalization|photosynthesis)\b/i.test(low)) addDom('education');
+    if (/\b(political|politics|party|mla|mlas|mp|mps|election|parliament|lok\s*sabha|rajya\s*sabha|cabinet|ministers?|indian\s+government|government\s+(?:of|structure|architecture)|constitutional|policy|policies)\b/i.test(low)) addDom('politics_government');
+    if (/\b(ai|artificial\s+intelligence|machine\s+learning|deep\s+learning|neural\s+network|llm|technology|cloud|microservices|system\s+architecture|database\s+architecture)\b/i.test(low)) addDom('technology_ai');
+    if (/\b(company|organization|organisation|org\s*chart|college|university|school|club|coding\s+club|faculty|department|management\s+system|srkr|google|alphabet|microsoft|apple|amazon|meta|openai|nvidia|tesla|infosys|tcs)\b/i.test(low)) addDom('organizations');
+    if (/\b(economic|economy|finance|financial|fiscal|budget|inflation|gdp|tax|stock|investment|business|revenue|startup|market)\b/i.test(low)) addDom('business_finance');
+    if (/\b(physics|chemistry|biology|engineering|circuit|ohm|thermodynamic|anatomy|human\s+heart|quantum)\b/i.test(low)) addDom('science_engineering');
+    if (/\b(history|chronolog|timeline|empire|ancient|century|geography|map|route|directions?|distance|constituenc(?:y|ies)|india|bhimavaram|river|capital)\b/i.test(low)) addDom('history_geography');
+    if (/\b(laptop|phone|smartphone|shoe|shirt|product|buy|price|under\s+\d+|headphone|earbuds|gadget)\b/i.test(low)) addDom('products_services');
+    if (/\b(latest|current|today|recent|news|2026|2027|version|members?\s+of|currently)\b/i.test(low)) addDom('current_affairs');
+    if (/\b(health|symptom|disease|medicine|nutrition|vitamin|medical|hospital|diet)\b/i.test(low)) addDom('health');
+    if (/\b(law|legal|court|rights|act\s+\d{4}|regulation|constitution|ipc|bns)\b/i.test(low)) addDom('legal_policy');
+    if (/\b(write\s+(?:an?|the)\s+(?:email|letter|essay|story|poem|speech|post|message)|draft\s+(?:an?|the)|presentation\s+outline|social\s+media\s+post|creative\s+writing)\b/i.test(low)) addDom('creative_writing');
+    if (/\b(dataset|data\s+analysis|statistics|analyze|research|evidence|survey|findings)\b/i.test(low)) addDom('data_research');
+
+    const nonPersonTopics = /\b(ai|artificial\s+intelligence|machine\s+learning|python|java|javascript|html|flutter|react|sql|database|normali[sz]ation|inheritance|polymorphism|sky|water|rain|coding\s+club|college|university|government|srkr|photosynthesis|heart|algorithm|bst|binary|ram|rom)\b/i;
+    const isExplicitPersonAsk = !nonPersonTopics.test(low) && (
+      /^(?:tell\s+me\s+about|who\s+(?:is|was)|biography\s+of|profile\s+of|career\s+of)\s+[a-z][a-z.\s-]{2,45}\??$/i.test(raw)
+      || /\b(pawan\s+kalyan|sundar\s+pichai|narendra\s+modi|droupadi\s+murmu|abdul\s+kalam|virat\s+kohli|elon\s+musk|satya\s+nadella)\b/i.test(low) && !/\b(party|mla|mlas|mp|mps|company|org|structure|architecture|cabinet)\b/i.test(low)
+    );
+    if (isExplicitPersonAsk) addDom('people_profiles');
+    if (!matched.length) addDom('general_knowledge');
+
+    const primaryDomain = matched[0];
+    const secondaryDomains = matched.slice(1);
+    const isMixedDomain = secondaryDomains.length > 0 && !(
+      // Single-topic nuances like 'java inheritance' matching programming+education don't need mixed-domain fanfare
+      matched.length === 2 && ((primaryDomain === 'programming' && secondaryDomains[0] === 'education') || (primaryDomain === 'technology_ai' && secondaryDomains[0] === 'general_knowledge'))
+    );
+
+    const liveDesign = classifyLiveDesignIntent(raw, a);
+    const vis = classifyVisualIntent(raw, a);
+
+    const isConceptOnlyExplain = /^(?:explain|what\s+is|define)\s+(?:database\s+normali[sz]ation|normali[sz]ation|dbms|oop|polymorphism|abstraction|encapsulation)\b/i.test(raw) && !/\b(code|program|script|write|output|sql\s+query)\b/i.test(low);
+    const requiresCode = Boolean(a.isCode && !isExplicitPersonAsk && !liveDesign.isLiveDesign && !isConceptOnlyExplain);
+    const requiresMath = Boolean(a.mathOrDateResult);
+    const requiresComparison = Boolean(a.isComparison);
+
+    // Determine whether live web research is truly required (Case A vs Case B)
+    const pureAcademicOrTheory = (primaryDomain === 'programming' || primaryDomain === 'education' || primaryDomain === 'mathematics' || primaryDomain === 'general_knowledge' || primaryDomain === 'creative_writing') &&
+      !a.urls.length && !a.asksForVersion && !/\b(latest|current|today|2026|2027|news|club|faculty|members|price|indian\s+government|political|pawan)\b/i.test(low);
+
+    let researchNeed = 'none';
+    if (a.urls.length || a.asksForVersion || liveDesign.isLiveDesign || /\b(srkr|coding\s+club|current|latest|today|recent|members|mla|mp|election|government|price|best\s+\w+|who\s+is|tell\s+me\s+about|wikipedia)\b/i.test(low)) {
+      researchNeed = (primaryDomain === 'programming' || pureAcademicOrTheory) ? 'optional_enrichment' : 'required_live';
+    } else if (a.needsWebResearch && !pureAcademicOrTheory) {
+      researchNeed = 'required_live';
+    }
+
+    let formatType = 'conversational';
+    if (requiresMath) formatType = 'calculation';
+    else if (primaryDomain === 'creative_writing') formatType = 'creative_format';
+    else if (requiresComparison) formatType = 'comparison_table';
+    else if (requiresCode) formatType = 'code_output';
+    else if (liveDesign.isLiveDesign) {
+      if (liveDesign.designType === 'person_profile') formatType = 'person_profile';
+      else if (liveDesign.designType === 'political_architecture') formatType = /\bmembers?\b/i.test(low) ? 'politics_directory' : 'politics_hierarchy';
+      else if (liveDesign.designType === 'government_arch') formatType = 'government_hierarchy';
+      else if (liveDesign.designType === 'geo_constituencies') formatType = 'map';
+      else formatType = 'org_structure';
+    } else if (vis.wantsDiagram) formatType = 'dynamic_diagram';
+    else if (vis.wantsProducts) formatType = 'product_cards';
+    else if (vis.wantsMap) formatType = 'map';
+    else if (primaryDomain === 'education' || isConceptOnlyExplain) formatType = 'educational';
+    else if (researchNeed === 'required_live' || a.urls.length) formatType = 'research_summary';
+
+    let recommendedVisual = 'none';
+    if (liveDesign.isLiveDesign) recommendedVisual = liveDesign.designType;
+    else if (vis.wantsDiagram) recommendedVisual = vis.diagramKind;
+    else if (vis.wantsMap) recommendedVisual = 'map';
+    else if (vis.wantsProducts) recommendedVisual = 'products';
+    else if (vis.wantsImages) recommendedVisual = 'images';
+
+    const researchPlan = [];
+    if (a.urls.length) researchPlan.push('direct_url_reader');
+    if (researchNeed !== 'none') {
+      if (a.asksForVersion) researchPlan.push('endoflife_tracker');
+      if (liveDesign.isLiveDesign) researchPlan.push('wikipedia_wikidata_research');
+      if (vis.wantsMap) researchPlan.push('osm_nominatim');
+      researchPlan.push('multi_provider_search', 'stream_synthesis');
+    }
+
+    return {
+      primaryDomain,
+      secondaryDomains,
+      allDomains: matched,
+      isMixedDomain,
+      intent: a.intentType,
+      researchNeed,
+      requiresCode,
+      requiresMath,
+      requiresComparison,
+      formatType,
+      recommendedVisual,
+      researchPlan
+    };
+  }
+
+  function classifyLiveDesignIntent(query, analysis = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+    const none = { isLiveDesign: false, designType: '', subject: '', recommendedLayout: '', availableLayouts: [] };
+    if (!raw || a.isGreeting || a.isMemoryCommand || a.isDomCommand || a.needsClarification || a.intentType === 'empty' || a.isPortfolioRelevant) {
+      return none;
+    }
+    if (a.mathOrDateResult || /^(?:what\s+is\s+(?:artificial\s+intelligence|machine\s+learning|python|java))\??$/i.test(low)) {
+      return none;
+    }
+    if (a.isCode && !/\b(party|government|mla|mp|company\s+org|org\s*chart|college\s+structure)\b/i.test(low)) {
+      return none;
+    }
+
+    if ((/\b(?:jana\s*sena|janasena|pawan\s+kalyan|tdp|ysrcp|bjp|congress)\b/i.test(low) && /\b(mla|mlas|mp|mps|party|architecture|structure|leadership|ministers?|cabinet|constituenc|hierarchy|representatives?|members?)\b/i.test(low))
+        || /\b(political\s+party\s+(?:structure|architecture|members?)|party'?s?\s+complete\s+mla|(?:current\s+)?members?\s+of\s+(?:a\s+)?political\s+party)\b/i.test(low)) {
+      const subject = /\b(?:jana\s*sena|janasena|pawan\s+kalyan)\b/i.test(low)
+        ? 'Janasena Party'
+        : (/\bbjp\b|\bbharatiya\s+janata/i.test(low) ? 'Bharatiya Janata Party'
+        : (/\bcongress\b|\binc\b/i.test(low) ? 'Indian National Congress'
+        : (/\btdp\b|\btelugu\s+desam/i.test(low) ? 'Telugu Desam Party'
+        : (/\bysrcp\b/i.test(low) ? 'YSR Congress Party'
+        : 'Janasena Party'))));
+      return {
+        isLiveDesign: true,
+        designType: 'political_architecture',
+        subject,
+        recommendedLayout: /\bmembers?\b/i.test(low) ? 'cards' : 'hierarchy',
+        availableLayouts: ['hierarchy', 'cards', 'network', 'map'],
+        needsGeoConstituencies: true
+      };
+    }
+
+    const nonPersonSubject = /\b(ai|artificial\s+intelligence|machine\s+learning|python|java|javascript|flutter|html|sql|database|normali[sz]ation|inheritance|polymorphism|sky|water|coding\s+club|college|university|government|srkr|photosynthesis|heart|algorithm|bst|binary|ram|rom)\b/i;
+    if (!nonPersonSubject.test(low) && (
+      /^(?:tell\s+me\s+about|who\s+(?:is|was)|biography\s+of|profile\s+of|career\s+of)\s+([a-z][a-z.\s-]{2,45})\??$/i.test(raw)
+      || /\b(pawan\s+kalyan|sundar\s+pichai|narendra\s+modi|droupadi\s+murmu|abdul\s+kalam|virat\s+kohli|elon\s+musk|satya\s+nadella)\b/i.test(low)
+    )) {
+      const m = raw.match(/^(?:tell\s+me\s+about|who\s+(?:is|was)|biography\s+of|profile\s+of|career\s+of)\s+(.+?)\??$/i);
+      const subject = m ? m[1].trim() : raw.replace(/\??$/, '').trim();
+      return {
+        isLiveDesign: true,
+        designType: 'person_profile',
+        subject,
+        recommendedLayout: 'cards',
+        availableLayouts: ['cards']
+      };
+    }
+
+    if (/\b(constituenc(?:y|ies)|geographic\s+representation)\b/i.test(low)) {
+      return {
+        isLiveDesign: true,
+        designType: 'geo_constituencies',
+        subject: /\bandhra|\bjana|\bpawan/i.test(low) ? 'Janasena Party' : raw,
+        recommendedLayout: 'map',
+        availableLayouts: ['map', 'cards'],
+        needsGeoConstituencies: true
+      };
+    }
+
+    if (/\b(?:college|university|institute|srkr)\b/i.test(low) && /\b(structure|organizational|organisation|organization|org\s*chart|departments?|hierarchy|leadership|design)\b/i.test(low) && !/\b(images?|photos?|location|map|software\s+architecture|management\s+system|database)\b/i.test(low)) {
+      const subject = /\bsrkr\b/i.test(low) ? 'Sagi Ramakrishnam Raju Engineering College' : raw.replace(/^(?:show|design|explain|create)\s+/i, '').trim();
+      return {
+        isLiveDesign: true,
+        designType: 'college_org',
+        subject,
+        recommendedLayout: 'hierarchy',
+        availableLayouts: ['hierarchy', 'cards', 'network']
+      };
+    }
+
+    if (/\b(?:indian\s+government|government\s+of\s+india|central\s+government|state\s+government|government\s+department|constitutional)\b/i.test(low) && /\b(architecture|structure|hierarchy|org|design|branches|show|explain)\b/i.test(low)) {
+      return {
+        isLiveDesign: true,
+        designType: 'government_arch',
+        subject: 'Government of India',
+        recommendedLayout: 'hierarchy',
+        availableLayouts: ['hierarchy', 'cards', 'network']
+      };
+    }
+
+    if (/\b(?:company\s+organiz|org(?:anizational)?\s+(?:chart|architecture|structure)|leadership\s+structure)\b/i.test(low) || (/\b(google|alphabet|microsoft|apple|amazon|meta|nvidia|openai|tesla|infosys|tcs)\b/i.test(low) && /\b(org|organizational|organization|structure|architecture|leadership|hierarchy)\b/i.test(low))) {
+      const compMatch = raw.match(/\b(Google|Alphabet|Microsoft|Apple|Amazon|Meta|Nvidia|OpenAI|Tesla|Infosys|TCS)\b/i);
+      return {
+        isLiveDesign: true,
+        designType: 'company_org',
+        subject: compMatch ? compMatch[1] : raw.replace(/^(?:show|design|explain|create)\s+/i, '').replace(/\bcompany\b/gi, '').trim(),
+        recommendedLayout: 'hierarchy',
+        availableLayouts: ['hierarchy', 'cards', 'network']
+      };
+    }
+
+    if (/\b(timeline\s+of|evolution\s+timeline|chronological\s+history|mind\s*map\s+of|interactive\s+dashboard)\b/i.test(low)) {
+      const isMind = /\bmind\s*map\b/i.test(low);
+      const isDash = /\bdashboard\b/i.test(low);
+      const layout = isMind ? 'network' : (isDash ? 'cards' : 'timeline');
+      return {
+        isLiveDesign: true,
+        designType: isMind ? 'mindmap' : (isDash ? 'dashboard' : 'timeline'),
+        subject: raw.replace(/^(?:show|design|create|draw)\s+(?:a|an|the)?\s*/i, '').replace(/\b(?:timeline(?:\s+of)?|mind\s*map(?:\s+of)?|interactive\s+dashboard(?:\s+of)?)\b/gi, '').replace(/[?.!]+$/g, '').trim(),
+        recommendedLayout: layout,
+        availableLayouts: [layout, 'cards', 'network']
+      };
+    }
+
+    return none;
+  }
+
+  function validateDesignSchema(design) {
+    if (!design || typeof design !== 'object') return null;
+    const today = new Date().toISOString().slice(0, 10);
+    const cleanStr = (s, max = 160) => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const safeUrl = (u) => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+
+    const groups = Array.isArray(design.groups)
+      ? design.groups.map((g, gi) => ({
+          id: cleanStr(g.id || `grp_${gi}`, 40),
+          label: cleanStr(g.label || 'Group', 80),
+          tier: cleanStr(g.tier || '', 30),
+          badge: cleanStr(g.badge || '', 40),
+          items: Array.isArray(g.items)
+            ? g.items.map((it, ii) => ({
+                id: cleanStr(it && it.id ? it.id : `n_${gi}_${ii}`, 48),
+                name: cleanStr(it && it.name ? it.name : '', 90),
+                role: cleanStr(it && it.role ? it.role : '', 110),
+                org: cleanStr(it.org || '', 90),
+                constituency: cleanStr(it.constituency || '', 90),
+                details: cleanStr(it.details || '', 260),
+                thumb: safeUrl(it.thumb),
+                verifiedPhoto: Boolean(safeUrl(it.thumb)),
+                sourceUrl: safeUrl(it.sourceUrl),
+                sourceName: cleanStr(it.sourceName || 'Verified Record', 60),
+                verifiedDate: cleanStr(it.verifiedDate || today, 20),
+                isVerified: it.isVerified !== false
+              })).filter(it => it.name)
+            : []
+        })).filter(g => g.items.length > 0)
+      : [];
+
+    if (!groups.length) return null;
+    const connections = Array.isArray(design.connections)
+      ? design.connections.map(c => ({
+          from: cleanStr(c.from, 48),
+          to: cleanStr(c.to, 48),
+          label: cleanStr(c.label || '', 48)
+        })).filter(c => c.from && c.to)
+      : [];
+
+    const sources = Array.isArray(design.sources)
+      ? design.sources.map(s => ({
+          name: cleanStr(s.name || 'Source', 70),
+          url: safeUrl(s.url),
+          retrievedAt: cleanStr(s.retrievedAt || today, 20),
+          verified: s.verified !== false
+        })).filter(s => s.url)
+      : [];
+
+    const markers = Array.isArray(design.markers)
+      ? design.markers.filter(m => m && Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lon))).map(m => ({
+          name: cleanStr(m.name || '', 90),
+          lat: Number(m.lat),
+          lon: Number(m.lon),
+          role: cleanStr(m.role || '', 80)
+        }))
+      : [];
+
+    return {
+      schemaVersion: '1.0',
+      designType: cleanStr(design.designType || 'architecture', 40),
+      title: cleanStr(design.title || 'Live Architecture Design', 110),
+      subtitle: cleanStr(design.subtitle || '', 150),
+      recommendedLayout: cleanStr(design.recommendedLayout || 'hierarchy', 24),
+      availableLayouts: Array.isArray(design.availableLayouts) && design.availableLayouts.length
+        ? design.availableLayouts.map(l => cleanStr(l, 24)).filter(Boolean)
+        : ['hierarchy', 'cards', 'network'],
+      groups,
+      connections,
+      markers,
+      sources,
+      limitations: cleanStr(design.limitations || '', 260),
+      retrievedAt: cleanStr(design.retrievedAt || today, 20)
+    };
+  }
+
   return {
     normalizeText,
     normalizeForIntent,
@@ -1553,6 +1875,9 @@
     evaluateResponse,
     classifySearchIntent,
     classifyVisualIntent,
+    classifyLiveDesignIntent,
+    classifyUniversalDomain,
+    validateDesignSchema,
     parseInputSequence,
     buildBstStructure,
     verifyEntityImageMatch,

@@ -1,13 +1,58 @@
 // Backend Web Search & Official Website Discovery Endpoint: POST /api/search
 // Supports optional environment keys securely (never exposed to browser):
-//   BRAVE_SEARCH_API_KEY, SERPER_API_KEY, BING_SEARCH_API_KEY
-// Falls back to public non-gated JSON discovery (Wikipedia extlinks, GitHub repos/homepages, HN Algolia).
+//   BRAVE_SEARCH_API_KEY, SERPER_API_KEY, BING_SEARCH_API_KEY, SEARXNG_URL (free self-hosted SearXNG)
+// Always includes free/open-source providers: Wikipedia, GitHub, DuckDuckGo IA, HackerNews Algolia.
+// Features circuit breakers, bounded exponential backoff, and age-labeled fallback cache.
 
 const CogniCore = require('./cogni-core.js');
 
 const ORIGIN = process.env.ALLOWED_ORIGIN || '*';
 const TIMEOUT = 6500;
 const hits = new Map();
+const searchCache = new Map();
+const breakerState = new Map(); // provider -> { failures, openUntil, lastError }
+
+function isBreakerOpen(provider) {
+  const st = breakerState.get(provider);
+  if (!st || !st.openUntil) return false;
+  if (Date.now() < st.openUntil) return true;
+  breakerState.set(provider, { failures: 0, openUntil: 0, lastError: '' });
+  return false;
+}
+
+function recordProviderSuccess(provider) {
+  breakerState.set(provider, { failures: 0, openUntil: 0, lastError: '' });
+}
+
+function recordProviderFailure(provider, errMsg) {
+  const prev = breakerState.get(provider) || { failures: 0, openUntil: 0, lastError: '' };
+  const failures = prev.failures + 1;
+  const openUntil = failures >= 3 ? Date.now() + 45000 : 0;
+  breakerState.set(provider, { failures, openUntil, lastError: String(errMsg || 'failed').slice(0, 120) });
+}
+
+async function runWithRetryAndBreaker(provider, fn, maxRetries = 1) {
+  if (isBreakerOpen(provider)) {
+    return { provider, ok: false, skipped: true, reason: 'circuit_open', results: [] };
+  }
+  let lastErr = '';
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const results = await fn();
+      recordProviderSuccess(provider);
+      return { provider, ok: true, results: Array.isArray(results) ? results : [] };
+    } catch (e) {
+      lastErr = e && e.message ? e.message : 'request_failed';
+      if (attempt < maxRetries) {
+        const delay = 220 * Math.pow(2, attempt) + Math.floor(Math.random() * 120);
+        await new Promise(r => setTimeout(r, delay));
+      }
+    }
+  }
+  recordProviderFailure(provider, lastErr);
+  console.error(`[search-provider:${provider}]`, lastErr);
+  return { provider, ok: false, reason: lastErr, results: [] };
+}
 
 function scoreAuthorityTier(urlStr, queryTokens = []) {
   try {
@@ -67,14 +112,32 @@ async function searchBing(query) {
   return (j.webPages?.value || []).map(x => ({ title: x.name || '', url: x.url || '', snippet: x.snippet || '', provider: 'bing' }));
 }
 
+async function searchSearxng(query) {
+  const base = String(process.env.SEARXNG_URL || '').trim().replace(/\/+$/, '');
+  if (!base || !/^https?:\/\//i.test(base)) return [];
+  const r = await fetch(`${base}/search?q=${encodeURIComponent(query)}&format=json&language=en`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT)
+  });
+  if (!r.ok) throw new Error(`searxng_${r.status}`);
+  const j = await r.json();
+  return (j.results || []).slice(0, 6).map(x => ({ title: x.title || '', url: x.url || '', snippet: x.content || '', provider: 'searxng' }));
+}
+
 async function searchOpenSources(query) {
   const out = [];
-  const [gh, wiki] = await Promise.all([
+  const [gh, wiki, ddg, hn] = await Promise.all([
     fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&per_page=3`, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(TIMEOUT)
     }).then(r => (r.ok ? r.json() : null)).catch(() => null),
     fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=3&srsearch=${encodeURIComponent(query)}`, {
+      signal: AbortSignal.timeout(TIMEOUT)
+    }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`, {
+      signal: AbortSignal.timeout(TIMEOUT)
+    }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=3`, {
       signal: AbortSignal.timeout(TIMEOUT)
     }).then(r => (r.ok ? r.json() : null)).catch(() => null)
   ]);
@@ -99,6 +162,21 @@ async function searchOpenSources(query) {
       });
     });
   }
+  if (ddg && ddg.AbstractURL && /^https?:\/\//i.test(ddg.AbstractURL)) {
+    out.push({
+      title: ddg.Heading || ddg.AbstractSource || 'Reference',
+      url: ddg.AbstractURL,
+      snippet: String(ddg.AbstractText || '').slice(0, 240),
+      provider: 'duckduckgo'
+    });
+  }
+  if (hn && Array.isArray(hn.hits)) {
+    hn.hits.forEach(h => {
+      if (h && h.url && /^https?:\/\//i.test(h.url)) {
+        out.push({ title: h.title || 'Discussion', url: h.url, snippet: h.title || '', provider: 'hn_algolia' });
+      }
+    });
+  }
   return out;
 }
 
@@ -116,17 +194,42 @@ module.exports = async (req, res) => {
   hits.set(ip, [...recent, now]);
 
   const rawQuery = String((req.body && req.body.query) || '').trim();
+  const bypassCache = Boolean(req.body && req.body.bypassCache);
   const query = CogniCore.redactSecrets(rawQuery).text.slice(0, 300);
   if (!query) return res.status(400).json({ ok: false, error: 'Missing query' });
 
+  const cacheKey = query.toLowerCase();
+  const cachedEntry = !bypassCache ? searchCache.get(cacheKey) : null;
+  if (cachedEntry && now - cachedEntry.ts < 120000) {
+    return res.status(200).json({
+      ok: true,
+      query,
+      results: cachedEntry.results,
+      cached: true,
+      cachedAgeSec: Math.round((now - cachedEntry.ts) / 1000),
+      providerHealth: { cached: 'hit' },
+      partialFailures: []
+    });
+  }
+
   const qTokens = CogniCore.extractTopicKeywords(query);
-  const batches = await Promise.all([
-    searchBrave(query).catch(() => []),
-    searchSerper(query).catch(() => []),
-    searchBing(query).catch(() => []),
-    searchOpenSources(query).catch(() => [])
+  const providerRuns = await Promise.all([
+    process.env.BRAVE_SEARCH_API_KEY ? runWithRetryAndBreaker('brave', () => searchBrave(query)) : Promise.resolve({ provider: 'brave', ok: true, skipped: true, results: [] }),
+    process.env.SERPER_API_KEY ? runWithRetryAndBreaker('serper', () => searchSerper(query)) : Promise.resolve({ provider: 'serper', ok: true, skipped: true, results: [] }),
+    process.env.BING_SEARCH_API_KEY ? runWithRetryAndBreaker('bing', () => searchBing(query)) : Promise.resolve({ provider: 'bing', ok: true, skipped: true, results: [] }),
+    process.env.SEARXNG_URL ? runWithRetryAndBreaker('searxng', () => searchSearxng(query)) : Promise.resolve({ provider: 'searxng', ok: true, skipped: true, results: [] }),
+    runWithRetryAndBreaker('open_sources', () => searchOpenSources(query), 1)
   ]);
-  const combined = batches.flat();
+
+  const providerHealth = {};
+  const partialFailures = [];
+  providerRuns.forEach(run => {
+    if (run.skipped) return;
+    providerHealth[run.provider] = run.ok ? 'ok' : `failed:${run.reason || 'error'}`;
+    if (!run.ok) partialFailures.push(run.provider);
+  });
+
+  const combined = providerRuns.flatMap(r => r.results || []);
   const seenHost = new Set();
   const ranked = [];
   combined.forEach(item => {
@@ -145,10 +248,30 @@ module.exports = async (req, res) => {
   });
   ranked.sort((a, b) => b.authorityScore - a.authorityScore);
   const limit = Math.min(8, Math.max(1, Number((req.body && req.body.limit) || 5)));
+  const finalResults = ranked.slice(0, limit);
+
+  if (finalResults.length > 0) {
+    searchCache.set(cacheKey, { ts: now, results: finalResults });
+  } else if (cachedEntry) {
+    return res.status(200).json({
+      ok: true,
+      query,
+      results: cachedEntry.results,
+      cached: true,
+      staleFallback: true,
+      cachedAgeSec: Math.round((now - cachedEntry.ts) / 1000),
+      providerHealth,
+      partialFailures
+    });
+  }
 
   return res.status(200).json({
     ok: true,
     query,
-    results: ranked.slice(0, limit)
+    results: finalResults,
+    cached: false,
+    cachedAgeSec: 0,
+    providerHealth,
+    partialFailures
   });
 };
