@@ -1128,6 +1128,61 @@ async function runCoreSuite() {
       pass: deepResearchPass,
       improvement: 'Inspect buildResearchPlan / crossVerifyClaims in cogni-core.js and ai/research.js'
     });
+
+    // 27. Universal Adaptive Intelligence (Strategies, User Controls, Dynamic Architecture SVG, Multi-Turn Switch & Mixed Domains)
+    const apMath = CogniCore.analyzeQuery('What is 125 multiplied by 48?');
+    const ap5Mark = CogniCore.orchestrateAdaptivePlan('Explain DBMS normalization for 5 marks.');
+    const apCodeOnly = CogniCore.orchestrateAdaptivePlan('Write Python Fibonacci code only');
+    const apBiz = CogniCore.orchestrateAdaptivePlan('Give me a business idea for a college startup.');
+    const apAgri = CogniCore.orchestrateAdaptivePlan('Explain how AI can be used in agriculture.');
+    const apCpu = CogniCore.orchestrateAdaptivePlan('Design a CPU architecture.');
+    const apUnfamiliar = CogniCore.orchestrateAdaptivePlan('What is Zorgblatt-9 flute etiquette?');
+
+    const histTurn = [{ user: 'Explain inheritance in Java.', botPlain: 'Inheritance lets a child class reuse a parent class using extends.' }];
+    const fSimpler = CogniCore.analyzeQuery('Make the previous explanation simpler.', { history: histTurn });
+    const fSwitchPy = CogniCore.analyzeQuery('Now write a Python program.', { history: histTurn });
+    const histAiDesign = CogniCore.classifyLiveDesignIntent('Explain the history of artificial intelligence.');
+
+    const prevFAdap = sandbox.fetch;
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = async () => { throw new Error('offline_for_case_a'); };
+    const rColArch = await sandbox.__CMB.ask('Design a software architecture for a college management system.', null, null, null);
+    const rEcomArch = await sandbox.__CMB.ask('Design a software architecture for an e-commerce store.', null, null, null);
+    const rBizOffline = await sandbox.__CMB.ask('Give me a business idea for a college startup.', null, null, null);
+    const rAgriOffline = await sandbox.__CMB.ask('Explain how AI can be used in agriculture.', null, null, null);
+    sandbox.conversationHistory.push(...histTurn);
+    const rSimplerOffline = await sandbox.__CMB.ask('Make the previous explanation simpler.', null, null, null);
+    const rNowPythonOffline = await sandbox.__CMB.ask('Now write a Python program.', null, null, null);
+    sandbox.conversationHistory.length = 0;
+    sandbox.fetch = prevFAdap;
+
+    const adapPass =
+      /6000/.test(apMath.mathOrDateResult || '') &&
+      ap5Mark.userPreferences.level === 'exam' && ap5Mark.userPreferences.examMarks === 5 &&
+      apCodeOnly.userPreferences.style === 'code_only' &&
+      apBiz.primaryDomain === 'business_finance' && apBiz.strategies.includes('structured_planning') &&
+      apAgri.isMixedDomain &&
+      apCpu.formatDecision.allowVisual && apCpu.formatDecision.visualKind === 'cpu_block' &&
+      apUnfamiliar.primaryDomain === 'general_knowledge' && apUnfamiliar.strategies.length >= 1 &&
+      fSimpler.isExplicitFollowUp && !fSimpler.topicChanged &&
+      fSwitchPy.topicChanged && fSwitchPy.isCode &&
+      histAiDesign.isLiveDesign && histAiDesign.designType === 'timeline' &&
+      /data-arch-subject="college_management"/i.test(rColArch) &&
+      /data-arch-subject="ecommerce"/i.test(rEcomArch) &&
+      /Problem/i.test(rBizOffline) && /Solution/i.test(rBizOffline) &&
+      /Crop/i.test(rAgriOffline) &&
+      /parent class|Simplified Step-by-Step/i.test(rSimplerOffline) &&
+      /cogni-code-card/i.test(rNowPythonOffline) && /squares_summary/i.test(rNowPythonOffline);
+
+    addResult({
+      id: 'ADAPTIVE-INTELLIGENCE-02',
+      category: 'Universal adaptive intelligence, reasoning & dynamic formats (Upgrade 02)',
+      input: '125*48 | 5-mark/code_only prefs | dynamic SVGs (college vs ecom) | simpler & Python switch | timeline | biz & agri',
+      expected: 'Distinct strategies & user prefs, unique domain SVGs, exact follow-up simplification & task switch, zero unsupported errors',
+      actual: `math=6000(${/6000/.test(apMath.mathOrDateResult || '')}), colSvg=${/college_management/.test(rColArch)}, ecomSvg=${/ecommerce/.test(rEcomArch)}, fSwitch=${fSimpler.isExplicitFollowUp}/${fSwitchPy.topicChanged}`,
+      pass: adapPass,
+      improvement: 'Inspect orchestrateAdaptivePlan / analyzeQuery in cogni-core.js and buildDiagramSvg in cognisphere-pill.js'
+    });
   }
 }
 

@@ -486,7 +486,9 @@
       'full', 'form', 'fullform', 'mean', 'means', 'meaning', 'name', 'define', 'definition',
       'details', 'detail', 'info', 'information', 'system', 'work', 'working', 'concept',
       'type', 'types', 'term', 'terms', 'topic', 'part', 'parts', 'point', 'points',
-      'step', 'steps', 'thing', 'things', 'need', 'needed', 'want', 'use', 'used', 'using'
+      'step', 'steps', 'thing', 'things', 'need', 'needed', 'want', 'use', 'used', 'using',
+      'research', 'latest', 'recent', 'current', 'new', 'news', 'overview', 'summary',
+      'compare', 'vs', 'versus', 'difference', 'analyze', 'analysis', 'check', 'verify', 'search'
     ]);
     return normalizeForIntent(text)
       .split(/[^a-z0-9]+/)
@@ -723,8 +725,9 @@
     const hasSubstantiveHistory = substantiveHist.length > 0;
 
     // 5. Follow-up, doubt & topic-switch detection (checks BOTH previous user questions and previous AI answers!)
-    const isFollowUpPhrase = /^(?:(?:please\s+)?(?:explain|simplify|simpler|elaborate|clarify|rephrase)(?:\s+(?:again|that|this|it|more|simply|easily|clearly|step\s+by\s+step|in\s+simpler?\s+(?:words|terms|english)|plz|please))*\s*[?!.,]*$|make it simpler\s*[?!.,]*$|shorter\s*[?!.,]*$|continue\s*[?!.,]*$|go on\s*[?!.,]*$|more details?\s*[?!.,]*$|tell me more\s*[?!.,]*$|why\??$|how\??$|meaning\??$|what about\b|and what\b|what if\b|change (?:this|that)\b|modify (?:this|that)\b|fix (?:this|that)\b|run that\b|give (?:me )?(?:another |an )?example\b|code for that\b|as discussed\b)/i.test(cleanNoMentions) ||
-      /\b(doubt|clarify|did not understand|didn'?t understand|don'?t understand|not clear|confused|what do you mean|mean by|why did you|why do we|why so|how so|how does (?:it|that|this) work|step\s*\d+|point\s*\d+|part\s*\d+|line\s*\d+|that line|this line|that step|this step|that part|that concept|my project|that code|this code|that topic|above code|above answer|previous answer|previous question|explain again|as discussed earlier|about that|from that|based on that)\b/i.test(cleanNoMentions);
+    const explicitTaskSwitch = /^(?:now|instead|next|switch\s+to|change\s+topic\s+to)\s+(?:write|explain|create|show|solve|compare|design|tell|give)\b/i.test(cleanNoMentions);
+    const isFollowUpPhrase = !explicitTaskSwitch && (/^(?:(?:please\s+)?(?:explain|simplify|simpler|elaborate|clarify|rephrase)(?:\s+(?:again|that|this|it|more|simply|easily|clearly|step\s+by\s+step|in\s+simpler?\s+(?:words|terms|english)|plz|please))*\s*[?!.,]*$|make\s+(?:it|the\s+(?:previous|last)\s+(?:explanation|answer|one|example))\s+simpler\s*[?!.,]*$|shorter\s*[?!.,]*$|continue\s*[?!.,]*$|go on\s*[?!.,]*$|more details?\s*[?!.,]*$|tell me more\s*[?!.,]*$|why\??$|how\??$|meaning\??$|what about\b|and what\b|what if\b|change (?:this|that)\b|modify (?:this|that)\b|fix (?:this|that)\b|run that\b|give (?:me )?(?:another |an )?example\b|code for that\b|as discussed\b)/i.test(cleanNoMentions) ||
+      /\b(doubt|clarify|did not understand|didn'?t understand|don'?t understand|not clear|confused|what do you mean|mean by|why did you|why do we|why so|how so|how does (?:it|that|this) work|step\s*\d+|point\s*\d+|part\s*\d+|line\s*\d+|that line|this line|that step|this step|that part|that concept|my project|that code|this code|that topic|above code|above answer|previous answer|previous question|previous explanation|explain again|as discussed earlier|about that|from that|based on that)\b/i.test(cleanNoMentions));
 
     const wordsCount = cleanNoMentions.split(/\s+/).filter(Boolean).length;
     const isShortDependent = hasSubstantiveHistory && wordsCount <= 4 && !urls.length && !needsWebResearch && !isComparison &&
@@ -739,9 +742,9 @@
     const prevKeywords = extractTopicKeywords(prevTextPool);
     const overlapCount = keywords.filter(k => prevKeywords.includes(k)).length;
     const hasNewUrlTarget = urls.length > 0 && urls.some(u => !prevTextPool.includes(u.replace(/^https?:\/\//i, '')));
-    const isNewExplicitTopic = hasNewUrlTarget || (!isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0 && !/\b(?:it|that|this|they|them)\b/i.test(cleanNoMentions));
+    const isNewExplicitTopic = explicitTaskSwitch || hasNewUrlTarget || (!isFollowUpPhrase && keywords.length >= 1 && overlapCount === 0 && !/\b(?:it|that|this|they|them)\b/i.test(cleanNoMentions));
     const topicChanged = hasSubstantiveHistory && (isNewExplicitTopic || (!isFollowUpPhrase && !isShortDependent && keywords.length >= 1 && overlapCount === 0));
-    const isFollowUp = Boolean(hasSubstantiveHistory && !hasNewUrlTarget && (isFollowUpPhrase || (!topicChanged && (overlapCount > 0 || isShortDependent))));
+    const isFollowUp = Boolean(hasSubstantiveHistory && !explicitTaskSwitch && !hasNewUrlTarget && (isFollowUpPhrase || (!topicChanged && (overlapCount > 0 || isShortDependent))));
 
     // 5b. Unclear / Underspecified question check -> ask 1 helpful clarification question instead of guessing
     let needsClarification = false;
@@ -1406,7 +1409,19 @@
         rules.push(`Political & governance accuracy: Distinguish verified current officeholders, legislative/parliamentary representatives, and historical facts cleanly, and explicitly state the verification date (${todayIso}).`);
       } else if (uDom.formatType === 'person_profile') {
         rules.push('Public profile format: Summarize verified biography, current role/office, career milestones, and key achievements clearly without inventing unverified details.');
+      } else if (uDom.primaryDomain === 'business_finance') {
+        rules.push('Business strategy & economics format: Structure with Problem, Solution, Implementation/MVP, and Key Assumptions & Risks separated cleanly from verified facts.');
+      } else if (uDom.primaryDomain === 'health' || uDom.primaryDomain === 'legal_policy') {
+        rules.push('High-impact advisory discipline: Provide clear informational explanations and note when professional clinical or legal verification is appropriate.');
       }
+    }
+    const adaptivePlan = options.adaptivePlan || orchestrateAdaptivePlan(options.query || '', analysis, uDom);
+    if (adaptivePlan && adaptivePlan.userPreferences) {
+      const up = adaptivePlan.userPreferences;
+      if (up.style === 'code_only') rules.push('User preference override: Return clean runnable code with minimal prose only.');
+      else if (up.style === 'table_only') rules.push('User preference override: Present the answer strictly as a concise Markdown comparison/data table.');
+      else if (up.style === 'short') rules.push('User preference: Keep the response brief, direct, and under ~5 bullet points.');
+      else if (up.style === 'detailed' || up.level === 'technical') rules.push('User preference: Provide deep technical depth, architecture trade-offs, and concrete examples.');
     }
     if (analysis.isFollowUp) {
       rules.push('Follow-up & doubt resolution: The user is asking a doubt or continuation about the immediately preceding conversation turn. Answer specifically using that previous question and answer. If asked to simplify or explain again, use simpler beginner language and a fresh concrete example rather than repeating the old text verbatim.');
@@ -1575,9 +1590,9 @@
     if (a.isEducational || /\b(explain|define|definition|types\s+of|marks?|exam|syllabus|concept|dbms|oop|normalization|photosynthesis)\b/i.test(low)) addDom('education');
     if (/\b(political|politics|party|mla|mlas|mp|mps|election|parliament|lok\s*sabha|rajya\s*sabha|cabinet|ministers?|indian\s+government|government\s+(?:of|structure|architecture)|constitutional|policy|policies)\b/i.test(low)) addDom('politics_government');
     if (/\b(ai|artificial\s+intelligence|machine\s+learning|deep\s+learning|neural\s+network|llm|technology|cloud|microservices|system\s+architecture|database\s+architecture)\b/i.test(low)) addDom('technology_ai');
+    if (/\b(economic|economy|finance|financial|fiscal|budget|inflation|gdp|tax|stock|investment|business|startup|revenue|market)\b/i.test(low)) addDom('business_finance');
     if (/\b(company|organization|organisation|org\s*chart|college|university|school|club|coding\s+club|faculty|department|management\s+system|srkr|google|alphabet|microsoft|apple|amazon|meta|openai|nvidia|tesla|infosys|tcs)\b/i.test(low)) addDom('organizations');
-    if (/\b(economic|economy|finance|financial|fiscal|budget|inflation|gdp|tax|stock|investment|business|revenue|startup|market)\b/i.test(low)) addDom('business_finance');
-    if (/\b(physics|chemistry|biology|engineering|circuit|ohm|thermodynamic|anatomy|human\s+heart|quantum)\b/i.test(low)) addDom('science_engineering');
+    if (/\b(physics|chemistry|biology|engineering|agriculture|farming|crop|circuit|ohm|thermodynamic|anatomy|human\s+heart|quantum)\b/i.test(low)) addDom('science_engineering');
     if (/\b(history|chronolog|timeline|empire|ancient|century|geography|map|route|directions?|distance|constituenc(?:y|ies)|india|bhimavaram|river|capital)\b/i.test(low)) addDom('history_geography');
     if (/\b(laptop|phone|smartphone|shoe|shirt|product|buy|price|under\s+\d+|headphone|earbuds|gadget)\b/i.test(low)) addDom('products_services');
     if (/\b(latest|current|today|recent|news|2026|2027|version|members?\s+of|currently)\b/i.test(low)) addDom('current_affairs');
@@ -1762,14 +1777,14 @@
       };
     }
 
-    if (/\b(timeline\s+of|evolution\s+timeline|chronological\s+history|mind\s*map\s+of|interactive\s+dashboard)\b/i.test(low)) {
+    if (/\b(timeline\s+of|evolution\s+timeline|chronological\s+history|(?:history|evolution)\s+of|mind\s*map\s+of|interactive\s+dashboard)\b/i.test(low)) {
       const isMind = /\bmind\s*map\b/i.test(low);
       const isDash = /\bdashboard\b/i.test(low);
       const layout = isMind ? 'network' : (isDash ? 'cards' : 'timeline');
       return {
         isLiveDesign: true,
         designType: isMind ? 'mindmap' : (isDash ? 'dashboard' : 'timeline'),
-        subject: raw.replace(/^(?:show|design|create|draw)\s+(?:a|an|the)?\s*/i, '').replace(/\b(?:timeline(?:\s+of)?|mind\s*map(?:\s+of)?|interactive\s+dashboard(?:\s+of)?)\b/gi, '').replace(/[?.!]+$/g, '').trim(),
+        subject: raw.replace(/^(?:show|design|create|draw|explain)\s+(?:the\s+|a\s+|an\s+)?/i, '').replace(/\b(?:timeline(?:\s+of)?|(?:chronological\s+)?history(?:\s+of)?|evolution(?:\s+of)?|mind\s*map(?:\s+of)?|interactive\s+dashboard(?:\s+of)?)\b/gi, '').replace(/[?.!]+$/g, '').trim(),
         recommendedLayout: layout,
         availableLayouts: [layout, 'cards', 'network']
       };
@@ -2089,6 +2104,52 @@
     };
   }
 
+  function orchestrateAdaptivePlan(query, analysis = null, uDom = null) {
+    const raw = String(query || '').trim();
+    const low = raw.toLowerCase();
+    const a = analysis || analyzeQuery(raw);
+    const d = uDom || classifyUniversalDomain(raw, a);
+
+    // 1. User Control & Personalization Detection
+    let level = 'standard';
+    if (a.examMarks || /\b(exam|marks|syllabus)\b/i.test(low)) level = 'exam';
+    else if (/\b(simple|simpler|beginner|easy|eli5|for students?|in plain english)\b/i.test(low)) level = 'beginner';
+    else if (/\b(production|deep technical|architecture|low-level|advanced|benchmark)\b/i.test(low)) level = 'technical';
+
+    let style = 'balanced';
+    if (/\b(code only|only code|just the code|no explanation)\b/i.test(low)) style = 'code_only';
+    else if (/\b(table only|only table|just a table)\b/i.test(low)) style = 'table_only';
+    else if (/\b(brief|short|in short|concise|tldr|2 lines?|one line)\b/i.test(low)) style = 'short';
+    else if (/\b(detailed|step\s*by\s*step|comprehensive|complete|thorough)\b/i.test(low)) style = /\bstep\s*by\s*step\b/i.test(low) ? 'step_by_step' : 'detailed';
+
+    // 2. Adaptive Reasoning Strategy Selection (14 strategies)
+    const strategies = [];
+    if (d.requiresMath) strategies.push('mathematical_calculation');
+    if (d.requiresCode) strategies.push('code_generation');
+    if (/\b(bug|debug|error|fix|trace|analyze code|complexity)\b/i.test(low)) strategies.push('code_analysis');
+    if (d.requiresComparison) strategies.push('comparison');
+    if (d.researchNeed === 'required_live') strategies.push('multi_source_research');
+    if (d.isMixedDomain) strategies.push('multi_domain_reasoning');
+    if (d.primaryDomain === 'creative_writing') strategies.push('creative_generation');
+    if (d.primaryDomain === 'business_finance' || /\b(startup|plan|strategy|roadmap|architecture)\b/i.test(low)) strategies.push('structured_planning');
+    if (/\b(architecture|design|diagram|bst|tree|graph|flowchart|cpu)\b/i.test(low)) strategies.push('technical_design', 'problem_decomposition');
+    if (d.primaryDomain === 'education' || level === 'beginner' || level === 'exam') strategies.push('step_by_step');
+    if (!strategies.length) strategies.push('direct_knowledge');
+
+    return {
+      primaryDomain: d.primaryDomain,
+      secondaryDomains: d.secondaryDomains,
+      isMixedDomain: d.isMixedDomain,
+      strategies: Array.from(new Set(strategies)),
+      userPreferences: { level, style, examMarks: a.examMarks || 0 },
+      formatDecision: {
+        primaryFormat: d.formatType,
+        allowVisual: d.recommendedVisual !== 'none',
+        visualKind: d.recommendedVisual
+      }
+    };
+  }
+
   return {
     normalizeText,
     normalizeForIntent,
@@ -2116,6 +2177,7 @@
     classifyVisualIntent,
     classifyLiveDesignIntent,
     classifyUniversalDomain,
+    orchestrateAdaptivePlan,
     validateDesignSchema,
     parseInputSequence,
     buildBstStructure,

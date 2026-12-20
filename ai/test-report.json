@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T13:26:02.168Z",
+  "generatedAt": "2026-12-20T14:41:49.086Z",
   "liveMode": true,
-  "passed": 30,
+  "passed": 31,
   "failed": 0,
-  "total": 30,
+  "total": 31,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.085ms avg/turn (8.5ms for 100 runs)",
+      "actualResponse": "0.095ms avg/turn (9.5ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -249,11 +249,20 @@
       "improvementRequired": "None"
     },
     {
+      "testId": "ADAPTIVE-INTELLIGENCE-02",
+      "category": "Universal adaptive intelligence, reasoning & dynamic formats (Upgrade 02)",
+      "userInput": "125*48 | 5-mark/code_only prefs | dynamic SVGs (college vs ecom) | simpler & Python switch | timeline | biz & agri",
+      "expectedBehavior": "Distinct strategies & user prefs, unique domain SVGs, exact follow-up simplification & task switch, zero unsupported errors",
+      "actualResponse": "math=6000(true), colSvg=true, ecomSvg=true, fSwitch=true/true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
       "testId": "LIVE-01",
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1309ms, http=200, score=10/10] **Python is a high-level, general-purpose programming language known for its simple, readable syntax.** It a",
+      "actualResponse": "[1410ms, http=200, score=10/10] **Python** is a high‑level programming language that lets you write clear, readable instructions for a compu",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -262,7 +271,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1140ms, http=200, score=10/10] ## 💡 A crisp 2-mark answer for DBMS Normalization with one tiny e > a crisp 2-mark answer for DBMS Normaliz",
+      "actualResponse": "[1266ms, http=200, score=10/10] ## 💡 A crisp 2-mark answer for DBMS Normalization with one tiny e > a crisp 2-mark answer for DBMS Normaliz",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -271,7 +280,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1044ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
+      "actualResponse": "[1072ms, http=200, score=10/10] ## 💡 Which day is HackOverflow conducted? Mention verified status > Which day is HackOverflow conducted? ##",
       "status": "PASS",
       "improvementRequired": "None"
     }

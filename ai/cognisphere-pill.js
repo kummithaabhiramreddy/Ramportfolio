@@ -7381,10 +7381,47 @@
             </svg>`;
           }
           const isSys = kind === 'system_architecture';
-          const n1 = isSys ? 'Client' : 'Start / Input';
-          const n2 = isSys ? 'API Gateway' : 'Process / Logic';
-          const n3 = isSys ? 'Services' : 'Decision / Check';
-          const n4 = isSys ? 'Database' : 'Output';
+          if (isSys) {
+            const qLow = String(query || '').toLowerCase();
+            let nodes = ['Client / Web App', 'API Gateway', 'Core Services', 'Primary Database'];
+            let subAttr = 'generic';
+            if (/\bcollege\b.*\b(?:management|erp|portal|system)\b|\bstudent\s+management\b/i.test(qLow)) {
+              nodes = ['Student & Faculty', 'Auth & API Gateway', 'Admissions · Exams', 'Academic & Fee DB'];
+              subAttr = 'college_management';
+            } else if (/\b(?:e-?commerce|shopping|marketplace|store)\b/i.test(qLow)) {
+              nodes = ['Storefront App', 'Edge Auth & CDN', 'Catalog · Payments', 'Orders & Stock DB'];
+              subAttr = 'ecommerce';
+            } else if (/\b(?:hospital|clinic|healthcare|medical)\b/i.test(qLow)) {
+              nodes = ['Patient & Doctor UI', 'Access Gateway', 'EHR · Labs · Billing', 'Encrypted EHR DB'];
+              subAttr = 'healthcare';
+            } else if (/\b(?:bank|banking|fintech|payment)\b/i.test(qLow)) {
+              nodes = ['Banking Client', 'Zero-Trust Gateway', 'Ledger · Transfers', 'Audit & TX DB'];
+              subAttr = 'fintech';
+            } else {
+              const subjM = String(query || '').match(/(?:architecture|design)\s+(?:for|of)\s+(?:a|an|the)?\s*([a-z0-9\s-]{3,28})/i);
+              const cleanedSub = subjM ? subjM[1].replace(/[?.!]+$/g, '').trim() : '';
+              if (cleanedSub && !/^system$/i.test(cleanedSub)) {
+                const shortSub = cleanedSub.split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+                nodes = [`${shortSub} UI`, 'API Gateway', `${shortSub} Core`, `${shortSub} Store`];
+                subAttr = cleanedSub.toLowerCase().replace(/\s+/g, '_');
+              }
+            }
+            return `<svg viewBox="0 0 460 145" width="100%" height="140" data-arch-subject="${escapeHTML(subAttr)}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHTML(nodes.join(' to '))}">
+              ${defs}
+              <rect width="460" height="145" rx="10" fill="#12141a"/>
+              <rect x="12" y="48" width="94" height="46" rx="8" fill="#1e293b" stroke="#38bdf8"/><text x="59" y="75" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">${escapeHTML(nodes[0])}</text>
+              <line x1="106" y1="71" x2="124" y2="71" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="126" y="48" width="96" height="46" rx="8" fill="#1e293b" stroke="#a78bfa"/><text x="174" y="75" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">${escapeHTML(nodes[1])}</text>
+              <line x1="222" y1="71" x2="240" y2="71" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#cgArrow)"/>
+              <rect x="242" y="48" width="98" height="46" rx="8" fill="#1e293b" stroke="#00e676"/><text x="291" y="75" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="600">${escapeHTML(nodes[2])}</text>
+              <line x1="340" y1="71" x2="358" y2="71" stroke="#00e676" stroke-width="1.6" marker-end="url(#cgArrowG)"/>
+              <rect x="360" y="48" width="88" height="46" rx="8" fill="#1e293b" stroke="#f59e0b"/><text x="404" y="75" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="600">${escapeHTML(nodes[3])}</text>
+            </svg>`;
+          }
+          const n1 = 'Start / Input';
+          const n2 = 'Process / Logic';
+          const n3 = 'Decision / Check';
+          const n4 = 'Output';
           return `<svg viewBox="0 0 440 140" width="100%" height="135" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHTML(this.getDiagramTitle(kind))}">
             ${defs}
             <rect width="440" height="140" rx="10" fill="#12141a"/>
@@ -9485,6 +9522,19 @@
             }
 
             if (!bullets.length) return null;
+            const _coreRef = window.CogniCore;
+            const _rawKeywords = (_coreRef && typeof _coreRef.extractTopicKeywords === 'function')
+              ? _coreRef.extractTopicKeywords(query)
+              : String(query || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 4);
+            const _specificKws = _rawKeywords.filter(w => w.length >= 3 && !/^(?:what|how|why|when|where|which|who|whom|whose|will|would|could|should|shall|may|might|must|have|has|had|been|being|does|did|can|for|the|and|but|not|with|from|into|onto|upon|about|explain|define|describe|tell|show|give|make|write|create|build|used|using|uses|artificial|intelligence|example|examples|simple|simpler|detailed|complete|answer|marks|mark|between|ai|ml|dl)$/i.test(w));
+            if (_specificKws.length) {
+              const _combinedResp = `${heading} ${bullets.join(' ')}`.toLowerCase();
+              const _matchedSpecific = _specificKws.some(kw => {
+                const stem = (kw.length >= 6 ? kw.slice(0, kw.length - 2) : kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return new RegExp(`\\b${stem}`, 'i').test(_combinedResp);
+              });
+              if (!_matchedSpecific) return null;
+            }
             if (analysis && analysis.isEducational) {
               const marksLbl = analysis.examMarks ? ` (${analysis.examMarks}-Mark Answer)` : '';
               const defLine = bullets[0] || '';
@@ -9606,6 +9656,9 @@
             if (/\bpython\b/i.test(low) && /\b(?:loop|loops|for loop|while loop)\b/i.test(low)) {
               return `## Python Loops with Example Output\nA \`for\` loop repeats an action once for each item in a sequence.\n\n\`\`\`python\nfor i in range(1, 5):\n    print("Step", i, "-> square =", i * i)\n\`\`\`\n\`\`\`output\nStep 1 -> square = 1\nStep 2 -> square = 4\nStep 3 -> square = 9\nStep 4 -> square = 16\n\`\`\`\n\n### How it works\n1. \`range(1, 5)\` produces numbers \`1, 2, 3, 4\`.\n2. Each iteration prints the number and its square.`;
             }
+            if (/^(?:now\s+)?write\s+(?:a\s+)?python\s+program\b/i.test(low)) {
+              return `## Python Program Example (Sum & Squares)\nHere is a complete Python program that computes squares of numbers cleanly:\n\n\`\`\`python\ndef squares_summary(limit):\n    items = [n * n for n in range(1, limit + 1)]\n    return items, sum(items)\n\nvals, total = squares_summary(5)\nprint("Squares:", vals)\nprint("Total:", total)\n\`\`\`\n\`\`\`output\nSquares: [1, 4, 9, 16, 25]\nTotal: 55\n\`\`\``;
+            }
             if (/\bjava\b/i.test(low) && /\bvector\b/i.test(low)) {
               return `## Java Vector Example\n\`java.util.Vector\` is a synchronized, resizable-array implementation of the \`List\` interface.\n\n\`\`\`java\nimport java.util.Vector;\n\npublic class Example {\n    public static void main(String[] args) {\n        Vector<Integer> numbers = new Vector<>();\n        numbers.add(10);\n        numbers.add(20);\n        numbers.add(30);\n        System.out.println(numbers);\n    }\n}\n\`\`\`\n\`\`\`output\n[10, 20, 30]\n\`\`\`\n\n### How it works\n1. Imports \`java.util.Vector\` and creates a \`Vector<Integer>\` instance.\n2. Adds elements \`10\`, \`20\`, and \`30\` and prints the list.`;
             }
@@ -9617,7 +9670,14 @@
             }
           }
           if (/\bnormali[sz]ation\b/i.test(low) && /\b(?:db|dbms|database)\b/i.test(low)) {
-            return `## Database Normalization\n**Database normalization** organizes tables and columns in a relational database to minimize data redundancy and avoid insert, update, and delete anomalies.\n\n- **1NF (First Normal Form):** Atomic values in every cell; no repeating groups.\n- **2NF (Second Normal Form):** Must be in 1NF and every non-key attribute depends fully on the whole primary key.\n- **3NF (Third Normal Form):** Must be in 2NF with no transitive dependency between non-key columns.\n\n### Example\nInstead of storing duplicate \`DeptHead\` names inside every row of \`Student(RollNo, Name, DeptName, DeptHead)\`, split it into \`Student(RollNo, Name, DeptId)\` and \`Department(DeptId, DeptName, DeptHead)\`.`;
+            const marksHdr = analysis && analysis.examMarks ? ` (${analysis.examMarks}-Mark Answer)` : '';
+            return `## Database Normalization${marksHdr}\n**Definition:** **Database normalization** organizes tables and columns in a relational database to reduce redundancy and prevent insertion, update, and deletion anomalies.\n\n- **1NF (First Normal Form):** Atomic cell values; no repeating groups.\n- **2NF (Second Normal Form):** In 1NF, and every non-key attribute depends on the full primary key.\n- **3NF (Third Normal Form):** In 2NF with zero transitive dependencies between non-key columns.\n\n### Example\nSplit \`Student(RollNo, Name, DeptName, DeptHead)\` into \`Student(RollNo, Name, DeptId)\` and \`Department(DeptId, DeptName, DeptHead)\` so updating a department head changes only one row.\n\n### Key Benefit\nCleaner schema design, higher data integrity, and faster maintenance.`;
+          }
+          if (/\bbusiness\s+idea\b|\bcollege\s+startup\b/i.test(low)) {
+            return `## Campus Skill & Notes Exchange Platform (College Startup Idea)\n### 1. Problem\nStudents struggle to find course-specific lab guides, project teammates, and short peer mentoring before exams.\n### 2. Solution\nBuild a verified college marketplace for peer tutoring slots, hackathon team matching, and curated subject notes.\n### 3. MVP & Implementation\n- Campus email sign-in, searchable subject hub, and booking calendar.\n### 4. Assumptions & Risks\n- *Assumption:* High peer demand during midterms/placements.\n- *Risk:* Quality moderation and academic integrity rules must be enforced.`;
+          }
+          if (/\bai\b|\bartificial\s+intelligence\b/i.test(low) && /\bagriculture\b/i.test(low)) {
+            return `## How AI Is Used in Agriculture\nAI combines computer vision, sensor analytics, and weather modeling to help farmers boost yield and reduce waste:\n- **Crop & Disease Detection:** Drone/phone camera models identify leaf blight or pest damage early.\n- **Smart Irrigation:** Soil-moisture and forecast models schedule precise water usage.\n- **Yield & Price Forecasting:** Historical weather and crop data help farmers plan harvests and storage.`;
           }
           if (/^what\s+is\s+artificial\s+intelligence\??$/i.test(low.trim())) {
             return `**Artificial Intelligence (AI)** is the branch of computer science focused on building systems capable of performing tasks that typically require human intelligence — such as understanding language, recognizing patterns, making decisions, and learning from data.\n\n- **Machine Learning (ML):** Systems learn patterns from examples instead of relying solely on fixed rules.\n- **Deep Learning & LLMs:** Multi-layer neural networks power image recognition, speech processing, and modern conversational AI.\n- **Everyday Examples:** Search engines, voice assistants, medical imaging tools, recommendation feeds, and coding assistants.`;
@@ -9937,10 +9997,14 @@
           const memMgr = getCogniMemory();
           const relevantMemories = memMgr ? memMgr.getRelevantContext(analysis) : [];
 
+          const adaptivePlan = (core && typeof core.orchestrateAdaptivePlan === 'function')
+            ? core.orchestrateAdaptivePlan(safeQuery, analysis, uDom)
+            : null;
           const baseBehaviorPrompt = core
             ? core.buildSystemPrompt({
                 analysis,
                 universalDomain: uDom,
+                adaptivePlan,
                 query: safeQuery,
                 previousTurn,
                 memoryItems: relevantMemories,
