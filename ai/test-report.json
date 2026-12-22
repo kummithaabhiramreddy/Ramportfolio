@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-20T16:15:20.147Z",
+  "generatedAt": "2026-12-21T08:45:13.354Z",
   "liveMode": true,
-  "passed": 32,
+  "passed": 38,
   "failed": 0,
-  "total": 32,
+  "total": 38,
   "cases": [
     {
       "testId": "GK-01",
@@ -127,7 +127,7 @@
       "category": "Response speed",
       "userInput": "100x analyze + prompt build + quality evaluation loop",
       "expectedBehavior": "Average core intelligence overhead < 5ms per turn",
-      "actualResponse": "0.09ms avg/turn (9.0ms for 100 runs)",
+      "actualResponse": "0.089ms avg/turn (8.9ms for 100 runs)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -262,7 +262,61 @@
       "category": "Advanced multi-layer memory, personalization & isolation (Upgrade 03)",
       "userInput": "15 Acceptance Tests: prefs | React+Node proj | multi-proj | conflict | decisions | GK iso | delete | user A/B SQLite 403 | DB fail | dedup | stale research | temp turn",
       "expectedBehavior": "All 15 memory rules, SQLite backend user isolation, secret/injection blocks, and graceful DB fallback pass",
-      "actualResponse": "pref=beginner, multiProj=true, conflict=true, bobIso=true, sqlite403=403, stale=49d",
+      "actualResponse": "pref=beginner, multiProj=true, conflict=true, bobIso=true, sqlite403=403, stale=50d",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "MULTIMODAL-ENGINE-04",
+      "category": "Advanced multimodal image, doc, PPTX, XLSX, audio, video & security (Upgrade 04)",
+      "userInput": "PNG/DOCX/PDF/MP4/WAV + PPTX/XLSX parsers + 40-page chapter retrieval + corrupt/exe guard + HTTP 403",
+      "expectedBehavior": "Magic-byte guards, real file extractors, spreadsheet stats, slide citations, chapter retrieval, injection scrub & 403 isolation pass",
+      "actualResponse": "png=1080px, docx=true, mp4=60.77s, xlsxSum=350, ch28=true, mm403=403",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "AUTONOMOUS-AGENT-05",
+      "category": "Autonomous AI agent, sandbox coding, permissions & checkpoints (Upgrade 05)",
+      "userInput": "17 Agent Tests: research+doc | CSV stats | bug fix+test | student app | webpage inj | Level 3 approve/reject | cancel | retry | resume idempotency | 403 path/user iso",
+      "expectedBehavior": "All 17 backend agent, sandbox test execution, permission gate, recovery, checkpoint, and 403 isolation assertions pass",
+      "actualResponse": "app=true, fix=true, reject0=true, recover=true, resume=true, sec403=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "ORCH-STREAM-01",
+      "category": "Research orchestration, multi-AI coordination & SSE streaming",
+      "userInput": "Simple plan | Web inspect | Deep multi-provider | Transient retry rules | Cancel lifecycle | Dup guard | SSE stream",
+      "expectedBehavior": "Dynamic stage planning, accurate single/multi provider state tracking, safe retries, cancellation, and SSE stream pass",
+      "actualResponse": "direct=true, sse=true, cancel=true, retryRules=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "COPY-CARDS-20",
+      "category": "Intelligent copy cards & context-aware content classification",
+      "userInput": "python | sql | bash | prompt | latex | checklist | text | \"What is artificial intelligence?\"",
+      "expectedBehavior": "All 8 copy card types & plain-Q&A non-wrapping intent rules classify accurately",
+      "actualResponse": "py=Copy Code, sql=Copy Command, prompt=Copy Prompt, plain=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "ADAPTIVE-COMPOSER-03",
+      "category": "Adaptive response composer, contextual suggestions & dynamic cards",
+      "userInput": "What is Python? | AI platform arch | ML frontend rec | AI roadmap | Inspect AI arch | Java inheritance | 2+2",
+      "expectedBehavior": "Adaptive density (compact vs rich/interactive), validated components, zero bloat on simple math/defs, deduped follow-ups",
+      "actualResponse": "compact=true, arch=true, rec=true, road=true, noBloat=true",
+      "status": "PASS",
+      "improvementRequired": "None"
+    },
+    {
+      "testId": "MATH-VIDEO-05",
+      "category": "Advanced mathematical intelligence, verification, graphing & video/transcript engine (Upgrade 05)",
+      "userInput": "Quadratic | Pythagoras | Logic table | Trig | Derivative | Integral | Stats | Plot | YouTube/Vimeo/SRT/XML | SSRF block",
+      "expectedBehavior": "All deterministic math solvers, verification checks, SVG plot/geometry specs, subtitle/caption parsers & video SSRF guards pass",
+      "actualResponse": "quad=true, deriv=true, integ=true, srt=true, ssrfBlocked=true",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -271,7 +325,7 @@
       "category": "Live General",
       "userInput": "What is Python? Explain in simple beginner-friendly English ",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[1040ms, http=200, score=10/10] **Python is a high‑level, easy‑to‑read programming language that lets you write instructions for a computer ",
+      "actualResponse": "[407ms, http=200, score=10/10] **Python** is a high‑level, easy‑to‑read programming language. It lets you write instructions (called *code*)",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -280,7 +334,7 @@
       "category": "Live Educational",
       "userInput": "Give me a crisp 2-mark answer for DBMS Normalization with on",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[435ms, http=200, score=10/10] **DBMS Normalization (2‑mark answer)** - **Definition:** Normalization is the systematic process of organizin",
+      "actualResponse": "[406ms, http=200, score=10/10] **Normalization** – the systematic decomposition of database tables to eliminate redundancy, prevent update a",
       "status": "PASS",
       "improvementRequired": "None"
     },
@@ -289,7 +343,7 @@
       "category": "Live Current/Date",
       "userInput": "Which day is HackOverflow conducted? Mention verified status",
       "expectedBehavior": "200 OK live answer, >=40 chars, quality gate pass, zero portfolio leakage",
-      "actualResponse": "[414ms, http=200, score=10/10] **HackOverflow** is not a single, fixed annual event with a universal date like \"New Year's Day.\" It is a **s",
+      "actualResponse": "[304ms, http=200, score=10/10] **HackOverflow** is conducted on **April 1st** (April Fools' Day) every year. ### Verified Status & Context *",
       "status": "PASS",
       "improvementRequired": "None"
     }

@@ -6,7 +6,8 @@
 const CogniCore = require('./cogni-core.js');
 
 const ORIGIN = process.env.ALLOWED_ORIGIN || '*';
-const TIMEOUT = 5500;
+const PAGE_TIMEOUT = (CogniCore.OPERATION_TIMEOUTS && CogniCore.OPERATION_TIMEOUTS.page_read) || 10500;
+const API_TIMEOUT = (CogniCore.OPERATION_TIMEOUTS && CogniCore.OPERATION_TIMEOUTS.web_search) || 7500;
 const hits = new Map();
 const evidenceStore = new Map(); // sessionId -> { id, query, depth, retrievedAt, claims, conflicts, sources }
 const MAX_SESSIONS = 40;
@@ -41,11 +42,11 @@ function extractSafePageFields(htmlRaw, urlStr) {
   };
 }
 
-async function fetchOpenAlexWorks(query, limit = 3) {
+async function fetchOpenAlexWorks(query, limit = 3, parentSignal = null) {
   try {
     const r = await fetch(`https://api.openalex.org/works?search=${encodeURIComponent(query)}&sort=publication_date:desc&per-page=${limit}`, {
       headers: { Accept: 'application/json', 'User-Agent': 'CogniSphereAI-Research/1.0' },
-      signal: AbortSignal.timeout(TIMEOUT)
+      signal: parentSignal ? AbortSignal.any([AbortSignal.timeout(API_TIMEOUT), parentSignal]) : AbortSignal.timeout(API_TIMEOUT)
     });
     if (!r.ok) return [];
     const j = await r.json();
@@ -62,10 +63,10 @@ async function fetchOpenAlexWorks(query, limit = 3) {
   }
 }
 
-async function fetchArxivPreprints(query, limit = 3) {
+async function fetchArxivPreprints(query, limit = 3, parentSignal = null) {
   try {
     const r = await fetch(`https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(query)}&start=0&max_results=${limit}&sortBy=submittedDate&sortOrder=descending`, {
-      signal: AbortSignal.timeout(TIMEOUT)
+      signal: parentSignal ? AbortSignal.any([AbortSignal.timeout(API_TIMEOUT), parentSignal]) : AbortSignal.timeout(API_TIMEOUT)
     });
     if (!r.ok) return [];
     const xml = await r.text();
@@ -93,9 +94,12 @@ async function fetchArxivPreprints(query, limit = 3) {
   }
 }
 
-async function fetchEndOfLifeSlug(slug, label) {
+async function fetchEndOfLifeSlug(slug, label, parentSignal = null) {
   try {
-    const r = await fetch(`https://endoflife.date/api/${slug}.json`, { signal: AbortSignal.timeout(4000) });
+    const verTo = (CogniCore.OPERATION_TIMEOUTS && CogniCore.OPERATION_TIMEOUTS.version_lookup) || 6000;
+    const r = await fetch(`https://endoflife.date/api/${slug}.json`, {
+      signal: parentSignal ? AbortSignal.any([AbortSignal.timeout(verTo), parentSignal]) : AbortSignal.timeout(verTo)
+    });
     if (!r.ok) return null;
     const arr = await r.json();
     if (!Array.isArray(arr) || !arr.length) return null;
@@ -113,7 +117,7 @@ async function fetchEndOfLifeSlug(slug, label) {
   }
 }
 
-async function fetchUrlSafe(urlStr) {
+async function fetchUrlSafe(urlStr, parentSignal = null) {
   if (!CogniCore.isSafePublicUrl(urlStr)) {
     return { ok: false, url: urlStr, error: 'blocked_unsafe_or_private_url' };
   }
@@ -121,7 +125,7 @@ async function fetchUrlSafe(urlStr) {
     const r = await fetch(urlStr, {
       headers: { Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8' },
       redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT)
+      signal: parentSignal ? AbortSignal.any([AbortSignal.timeout(PAGE_TIMEOUT), parentSignal]) : AbortSignal.timeout(PAGE_TIMEOUT)
     });
     if (!r.ok) return { ok: false, url: urlStr, status: r.status, error: `http_${r.status}` };
     const finalUrl = r.url || urlStr;
@@ -144,11 +148,21 @@ async function fetchUrlSafe(urlStr) {
   }
 }
 
-async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch) {
+async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch, opts = {}) {
   const today = new Date().toISOString().slice(0, 10);
   const analysis = CogniCore.analyzeQuery(query);
   const uDom = CogniCore.classifyUniversalDomain(query, analysis);
   const plan = CogniCore.buildResearchPlan(query, analysis, uDom);
+  const parentSignal = opts && opts.signal ? opts.signal : null;
+  const lifecycle = typeof CogniCore.createRequestLifecycle === 'function'
+    ? CogniCore.createRequestLifecycle({
+        requestId: opts && opts.requestId ? opts.requestId : '',
+        mode: plan.depth || 'standard',
+        stages: ['research_plan', 'inspecting', 'searching', 'comparing', 'verifying'],
+        onEvent: opts && typeof opts.onEvent === 'function' ? opts.onEvent : null
+      })
+    : null;
+  if (lifecycle) lifecycle.setStage('research_plan', 'completed', `Planned ${plan.depth} research (${plan.subQueries.length || 1} queries)`);
 
   const evidence = [];
   const failedUrls = [];
@@ -156,7 +170,11 @@ async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch) {
   // 1. Direct safe public URL inspection when supplied
   const safeUrls = (explicitUrls || []).filter(u => CogniCore.isSafePublicUrl(u)).slice(0, 3);
   if (safeUrls.length) {
-    const pages = await Promise.all(safeUrls.map(u => fetchUrlSafe(u)));
+    if (lifecycle) {
+      lifecycle.setStage('inspecting', 'active', `Inspecting ${safeUrls[0]}`);
+      lifecycle.setProviderState('url_inspector', 'Website Inspector', 'searching', `Reading ${safeUrls.length} link(s)`);
+    }
+    const pages = await Promise.all(safeUrls.map(u => fetchUrlSafe(u, parentSignal)));
     pages.forEach(pg => {
       if (pg.ok && pg.excerpt) {
         evidence.push({
@@ -171,15 +189,28 @@ async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch) {
         failedUrls.push({ url: pg.url, reason: pg.error || 'unavailable' });
       }
     });
+    if (lifecycle) {
+      lifecycle.setProviderState('url_inspector', 'Website Inspector', evidence.length ? 'completed' : 'failed', `Read ${evidence.length}/${safeUrls.length} page(s)`);
+      lifecycle.setStage('inspecting', evidence.length ? 'completed' : 'failed', 'Website inspection finished');
+    }
   }
 
   // 2. Discovery & primary trackers for active research plan
-  if (plan.shouldResearch) {
+  if (plan.shouldResearch && !(parentSignal && parentSignal.aborted)) {
     const low = query.toLowerCase();
     const tasks = [];
+    if (lifecycle) lifecycle.setStage('searching', 'active', 'Searching open & academic sources...');
     if (plan.prefersAcademicFeed || /\bai\s+research\b/i.test(low)) {
-      tasks.push(fetchOpenAlexWorks(plan.topic, 3));
-      tasks.push(fetchArxivPreprints(plan.topic, 2));
+      if (lifecycle) lifecycle.setProviderState('openalex', 'OpenAlex Research', 'searching', 'Querying recent papers');
+      tasks.push(fetchOpenAlexWorks(plan.topic, 3, parentSignal).then(res => {
+        if (lifecycle) lifecycle.setProviderState('openalex', 'OpenAlex Research', res.length ? 'completed' : 'skipped', `${res.length} works`);
+        return res;
+      }));
+      if (lifecycle) lifecycle.setProviderState('arxiv', 'arXiv Preprints', 'searching', 'Checking latest preprints');
+      tasks.push(fetchArxivPreprints(plan.topic, 2, parentSignal).then(res => {
+        if (lifecycle) lifecycle.setProviderState('arxiv', 'arXiv Preprints', res.length ? 'completed' : 'skipped', `${res.length} preprints`);
+        return res;
+      }));
     }
     const eolSlugs = [
       [/\breact\b/, 'react', 'React'],
@@ -188,23 +219,35 @@ async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch) {
       [/\bnode\b/, 'nodejs', 'Node.js']
     ];
     eolSlugs.forEach(([re, slug, lbl]) => {
-      if (re.test(low)) tasks.push(fetchEndOfLifeSlug(slug, lbl).then(x => (x ? [x] : [])));
+      if (re.test(low)) {
+        if (lifecycle) lifecycle.setProviderState(`eol_${slug}`, `${lbl} Release Tracker`, 'searching', 'Checking official version');
+        tasks.push(fetchEndOfLifeSlug(slug, lbl, parentSignal).then(x => {
+          if (lifecycle) lifecycle.setProviderState(`eol_${slug}`, `${lbl} Release Tracker`, x ? 'completed' : 'failed', x ? 'Verified live version' : 'Unavailable');
+          return x ? [x] : [];
+        }));
+      }
     });
 
     // Public Wikipedia & GitHub discovery (always used alongside primary sources, never sole authority)
+    if (lifecycle) lifecycle.setProviderState('wikipedia', 'Wikipedia Reference', 'searching', 'Checking summary');
     tasks.push(
       fetchFn(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=2&gsrsearch=${encodeURIComponent(plan.subQueries[0] || plan.topic)}&prop=extracts|info&exintro=1&explaintext=1&exchars=900&inprop=url&format=json&origin=*`, {
-        signal: AbortSignal.timeout(TIMEOUT)
-      }).then(r => (r.ok ? r.json() : null)).then(j =>
-        Object.values(j?.query?.pages || {}).map(p => ({
+        signal: parentSignal ? AbortSignal.any([AbortSignal.timeout(API_TIMEOUT), parentSignal]) : AbortSignal.timeout(API_TIMEOUT)
+      }).then(r => (r.ok ? r.json() : null)).then(j => {
+        const list = Object.values(j?.query?.pages || {}).map(p => ({
           title: p.title || 'Reference',
           publisher: 'Wikipedia',
           url: p.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(String(p.title || '').replace(/\s+/g, '_'))}`,
           publishedTime: '',
           retrievedAt: today,
           excerpt: p.extract || ''
-        }))
-      ).catch(() => [])
+        }));
+        if (lifecycle) lifecycle.setProviderState('wikipedia', 'Wikipedia Reference', list.length ? 'completed' : 'skipped', `${list.length} entries`);
+        return list;
+      }).catch(() => {
+        if (lifecycle) lifecycle.setProviderState('wikipedia', 'Wikipedia Reference', 'failed', 'Request failed');
+        return [];
+      })
     );
 
     const results = await Promise.allSettled(tasks);
@@ -213,9 +256,16 @@ async function runDeepResearch(query, explicitUrls = [], fetchFn = fetch) {
         r.value.forEach(it => { if (it && it.url) evidence.push({ ...it, retrievedAt: it.retrievedAt || today }); });
       }
     });
+    if (lifecycle) lifecycle.setStage('searching', 'completed', `Collected ${evidence.length} source(s)`);
   }
 
+  if (lifecycle) lifecycle.setStage('verifying', 'active', 'Checking information accuracy & conflicts...');
   const verified = CogniCore.crossVerifyClaims(evidence, query);
+  if (lifecycle) {
+    lifecycle.setStage('comparing', 'completed', `Compared ${verified.independentSourceCount} source(s)`);
+    lifecycle.setStage('verifying', 'completed', `Verified ${verified.claims.length} claim(s)`);
+    lifecycle.complete('Research verification finished');
+  }
   const sessionId = `res_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const summaryObj = {
     id: sessionId,
@@ -281,6 +331,31 @@ module.exports = async (req, res) => {
   const blockedUrls = (Array.isArray(urls) ? urls : []).filter(u => u && !CogniCore.isSafePublicUrl(u));
   if (blockedUrls.length && (!Array.isArray(urls) || blockedUrls.length === urls.length)) {
     return res.status(400).json({ ok: false, error: 'URLs blocked by SSRF security policy (private/local addresses not allowed)' });
+  }
+
+  const wantsSse = Boolean((req.body && req.body.stream === true) || /text\/event-stream/i.test(String(req.headers['accept'] || '')));
+  if (wantsSse) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    const reqCtrl = new AbortController();
+    if (typeof req.on === 'function') {
+      req.on('close', () => { try { reqCtrl.abort(); } catch (e) { } });
+    }
+    const report = await runDeepResearch(cleanQ, Array.isArray(urls) ? urls : [], fetch, {
+      requestId: String((req.body && req.body.requestId) || ''),
+      signal: reqCtrl.signal,
+      onEvent: (evt) => {
+        if (!reqCtrl.signal.aborted && typeof res.write === 'function') {
+          try { res.write(`data: ${JSON.stringify(evt)}\n\n`); } catch (e) { }
+        }
+      }
+    });
+    if (!reqCtrl.signal.aborted && typeof res.write === 'function') {
+      res.write(`data: ${JSON.stringify({ type: 'report', ok: true, report })}\n\n`);
+      res.write('data: [DONE]\n\n');
+    }
+    return res.end();
   }
 
   const report = await runDeepResearch(cleanQ, Array.isArray(urls) ? urls : []);

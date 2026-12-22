@@ -3371,6 +3371,28 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
   box-shadow: 0 0 10px rgba(0, 230, 118, 0.35);
 }
 
+.cogni-attached-chip.is-error {
+  border-color: rgba(248, 113, 113, 0.65) !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #fecaca !important;
+}
+
+.cogni-chip-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.cogni-chip-meta {
+  font-size: 10px;
+  color: #93c5fd;
+  opacity: 0.85;
+  margin-left: 2px;
+}
+
 .cogni-attached-label {
   cursor: pointer;
 }
@@ -5191,3 +5213,978 @@ body.cogni-split-mode .cogni-page-slide-frame:not([data-active="true"]) {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* ==================== Upgrade 05: Autonomous Agent Execution Card ==================== */
+.cogni-agent-card {
+  margin-top: 12px;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 12px;
+  background: rgba(15, 20, 32, 0.78);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.cogni-agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cogni-agent-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+.cogni-agent-badge.completed { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.cogni-agent-badge.awaiting_approval { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
+.cogni-agent-badge.cancelled, .cogni-agent-badge.failed { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+.cogni-agent-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cogni-agent-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.cogni-agent-step-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cogni-agent-step-title { font-weight: 600; color: #f1f5f9; }
+.cogni-agent-step-meta { font-size: 11px; color: #94a3b8; overflow-wrap: anywhere; }
+.cogni-agent-approval-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fde68a;
+}
+.cogni-agent-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.cogni-agent-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.cogni-agent-btn.approve { background: rgba(16, 185, 129, 0.25); border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; }
+.cogni-agent-btn.reject { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.48); color: #fecaca; }
+.cogni-agent-btn:hover { filter: brightness(1.15); }
+
+
+
+/* UPGRADE 01: Live Activity Streaming & Multi-AI Coordination Panel */
+.cogni-ai-status-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.cogni-activity-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+  color: #93c5fd;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cogni-activity-toggle-btn:hover { background: rgba(59, 130, 246, 0.22); }
+.cogni-live-activity-panel {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.85);
+  padding: 8px 10px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+.cogni-act-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cogni-act-stage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.35;
+}
+.cogni-act-stage.is-completed { color: #6ee7b7; }
+.cogni-act-stage.is-active { color: #93c5fd; font-weight: 600; }
+.cogni-act-stage.is-failed { color: #fca5a5; }
+.cogni-act-stage.is-cancelled, .cogni-act-stage.is-pending { color: #94a3b8; }
+.cogni-act-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cogni-act-prov {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+}
+.cogni-act-prov.is-completed { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+.cogni-act-prov.is-processing, .cogni-act-prov.is-searching, .cogni-act-prov.is-analysing, .cogni-act-prov.is-reviewing {
+  border-color: rgba(59, 130, 246, 0.48);
+  color: #93c5fd;
+}
+.cogni-act-prov.is-failed { border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+.cogni-act-prov.is-waiting, .cogni-act-prov.is-skipped { color: #94a3b8; }
+.cogni-live-stream-copy {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(27, 29, 35, 0.72);
+  color: #e8eaed;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* ==================== SECTION 20: INTELLIGENT COPY CARDS (DARK + LIGHT + RESPONSIVE) ==================== */
+.cogni-code-line-gutter {
+  display: none;
+  flex-direction: column;
+  padding: 8px 10px 15px 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  color: #6b7280;
+  font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: right;
+  user-select: none;
+  flex-shrink: 0;
+}
+.cogni-code-card.has-line-numbers .cogni-code-line-gutter {
+  display: flex;
+}
+
+.cogni-code-card.is-collapsible .cogni-code-body-wrap,
+.cogni-copy-card.is-collapsible .cogni-copy-card-body {
+  max-height: 290px;
+  overflow-y: auto;
+  transition: max-height 0.2s ease;
+}
+.cogni-code-card.is-collapsible.is-expanded .cogni-code-body-wrap,
+.cogni-copy-card.is-collapsible.is-expanded .cogni-copy-card-body {
+  max-height: none;
+}
+
+.cogni-copy-expand-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.cogni-copy-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.cogni-copy-card {
+  margin: 10px 0;
+  background: #171717;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cogni-copy-card.is-math {
+  margin: 8px 0 4px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.cogni-copy-card.cogni-table-card {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.cogni-copy-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+.cogni-copy-card.is-math .cogni-copy-card-header {
+  border-bottom: none;
+}
+
+.cogni-copy-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.cogni-copy-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.cogni-copy-card.is-prompt .cogni-copy-type-badge {
+  background: rgba(199, 146, 234, 0.14);
+  color: #d8b4fe;
+  border-color: rgba(199, 146, 234, 0.3);
+}
+.cogni-copy-card.is-math .cogni-copy-type-badge {
+  background: rgba(0, 230, 118, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(0, 230, 118, 0.3);
+}
+
+.cogni-copy-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cogni-copy-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.cogni-copy-card-btn svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.cogni-copy-card-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+}
+.cogni-copy-card-btn.copied {
+  border-color: rgba(0, 230, 118, 0.5);
+  color: #6ee7b7;
+  background: rgba(0, 230, 118, 0.12);
+}
+
+.cogni-copy-card-body {
+  padding: 11px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+
+.cogni-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.cogni-micro-src-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.cogni-copy-url-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cogni-copy-url-btn:hover {
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+}
+.cogni-copy-url-btn.copied {
+  color: #6ee7b7;
+  border-color: rgba(0, 230, 118, 0.5);
+}
+
+@media (max-width: 520px) {
+  .cogni-copy-card-header,
+  .cogni-code-card-header {
+    padding: 8px 10px;
+  }
+  .cogni-copy-card-btn {
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+}
+
+/* Explicit light theme support for copy cards when host theme uses light-theme / data-theme="light" */
+body.light-theme .cogni-copy-card,
+[data-theme="light"] .cogni-copy-card {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+body.light-theme .cogni-copy-card-header,
+[data-theme="light"] .cogni-copy-card-header {
+  background: #f1f5f9;
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+body.light-theme .cogni-copy-card-title,
+body.light-theme .cogni-copy-card-body,
+[data-theme="light"] .cogni-copy-card-title,
+[data-theme="light"] .cogni-copy-card-body {
+  color: #0f172a;
+}
+body.light-theme .cogni-copy-card-btn,
+[data-theme="light"] .cogni-copy-card-btn {
+  background: #ffffff;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+/* ==================== UPGRADE 03: ADAPTIVE RESPONSE COMPOSER & DYNAMIC EXPERIENCE CARDS ==================== */
+.cogni-report-toc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: #94a3b8;
+}
+.cogni-toc-jump-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cogni-toc-jump-btn:hover,
+.cogni-toc-jump-btn:focus-visible {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+
+.cogni-comp-card {
+  margin-top: 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.65);
+  padding: 12px 13px;
+  color: #e2e8f0;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+.cogni-comp-card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.cogni-comp-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.cogni-comp-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.cogni-comp-card-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+/* Recommendation Card */
+.cogni-comp-card.is-recommendation {
+  border-color: rgba(0, 230, 118, 0.28);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(15, 23, 42, 0.72));
+}
+.cogni-rec-winner {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #6ee7b7;
+  margin-bottom: 4px;
+}
+.cogni-rec-why {
+  font-size: 12.5px;
+  color: #e2e8f0;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+.cogni-rec-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Architecture Interactive Flow Card */
+.cogni-arch-flow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.cogni-arch-node {
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+.cogni-arch-node-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cogni-arch-node-btn:hover { background: rgba(255, 255, 255, 0.05); }
+.cogni-arch-node-badge {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+.cogni-arch-node-badge.is-verified {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+.cogni-arch-node-detail {
+  padding: 0 10px 8px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+.cogni-arch-arrow {
+  text-align: center;
+  font-size: 12px;
+  color: #60a5fa;
+  font-weight: 700;
+}
+
+/* Technical Analysis Table */
+.cogni-analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.cogni-analysis-table th,
+.cogni-analysis-table td {
+  text-align: left;
+  padding: 7px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  vertical-align: top;
+}
+.cogni-analysis-table th {
+  color: #f8fafc;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.04);
+}
+.cogni-sev-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+}
+.cogni-sev-pill.is-medium { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
+.cogni-sev-pill.is-high { background: rgba(239, 68, 68, 0.24); color: #fecaca; }
+
+/* Project Showcase & Roadmap */
+.cogni-proj-desc { font-size: 12.5px; color: #cbd5e1; margin-bottom: 8px; }
+.cogni-proj-stack { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+.cogni-proj-chip {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.14);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+}
+.cogni-proj-feats { margin: 0 0 6px 16px; padding: 0; font-size: 12px; color: #d1d5db; line-height: 1.5; }
+
+.cogni-roadmap-progress-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.cogni-roadmap-phases { display: flex; flex-direction: column; gap: 6px; }
+.cogni-roadmap-phase {
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  padding: 6px 9px;
+}
+.cogni-roadmap-phase summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f1f5f9;
+  list-style: none;
+}
+.cogni-roadmap-meta { font-size: 10.5px; font-weight: 500; color: #94a3b8; }
+.cogni-roadmap-tasks { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.cogni-roadmap-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  color: #d7dce8;
+  cursor: pointer;
+}
+.cogni-roadmap-task.is-done span {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.cogni-export-md-btn,
+.cogni-video-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  border-radius: 7px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.cogni-export-md-btn:hover,
+.cogni-video-action-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+
+/* Contextual "This might also interest you" Follow-Ups */
+.cogni-related-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cogni-related-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+.cogni-related-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cogni-followup-chip {
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(56, 189, 248, 0.08);
+  color: #bae6fd;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.cogni-followup-chip:hover,
+.cogni-followup-chip:focus-visible {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.cogni-comp-card button:focus-visible,
+.cogni-comp-card input:focus-visible {
+  outline: 2px solid #38bdf8 !important;
+  outline-offset: 2px;
+}
+
+body.light-theme .cogni-comp-card,
+[data-theme="light"] .cogni-comp-card {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+body.light-theme .cogni-comp-card-title,
+body.light-theme .cogni-arch-node-btn,
+body.light-theme .cogni-roadmap-phase summary,
+[data-theme="light"] .cogni-comp-card-title,
+[data-theme="light"] .cogni-arch-node-btn,
+[data-theme="light"] .cogni-roadmap-phase summary {
+  color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cogni-comp-card,
+  .cogni-followup-chip,
+  .cogni-ai-status-sparkle {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ================= UPGRADE 05: MATHEMATICAL RENDERING + VIDEO & TRANSCRIPT UI ================= */
+.cogni-math-block {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(15, 23, 42, 0.68);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+}
+.cogni-math-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cogni-math-render {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #f8fafc;
+  text-align: center;
+  padding: 2px 4px;
+}
+.cogni-math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  color: #e0f2fe;
+  font-size: 0.98em;
+  padding: 0 2px;
+}
+.cogni-m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  font-size: 0.88em;
+  line-height: 1.15;
+}
+.cogni-m-num {
+  padding: 0 4px 1px;
+  border-bottom: 1px solid currentColor;
+}
+.cogni-m-den {
+  padding: 1px 4px 0;
+}
+.cogni-m-sqrt {
+  display: inline-flex;
+  align-items: baseline;
+}
+.cogni-m-rad {
+  border-top: 1px solid currentColor;
+  padding: 0 3px;
+  margin-left: 1px;
+}
+.cogni-m-fn { font-style: normal; font-weight: 500; }
+.cogni-m-mat {
+  display: inline-table;
+  vertical-align: middle;
+  border-left: 2px solid #94a3b8;
+  border-right: 2px solid #94a3b8;
+  border-radius: 3px;
+  padding: 2px 5px;
+  margin: 0 4px;
+  border-collapse: collapse;
+}
+.cogni-m-mat td {
+  padding: 2px 7px;
+  text-align: center;
+  font-size: 0.9em;
+}
+.cogni-math-graph-svg-slot {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.cogni-math-svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.cogni-math-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.cogni-math-sliders label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cogni-math-param-slider {
+  width: 100%;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+.cogni-math-reset-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cogni-math-reset-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+/* Video Analysis & Searchable Transcript Card */
+.cogni-video-card {
+  border-color: rgba(255, 94, 58, 0.28);
+  background: rgba(18, 22, 31, 0.94);
+}
+.cogni-video-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cogni-video-thumb {
+  width: 124px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.cogni-video-meta {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.cogni-video-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.cogni-vbadge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.cogni-vbadge.is-ok {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+.cogni-vbadge.is-warn {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+}
+.cogni-vbadge.is-off {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.08);
+  color: #94a3b8;
+}
+.cogni-video-frames-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+.cogni-video-frame-chip {
+  flex: 0 0 auto;
+  width: 82px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b0f17;
+  text-align: center;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+.cogni-video-frame-chip img {
+  width: 100%;
+  height: 48px;
+  object-fit: cover;
+  display: block;
+}
+.cogni-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 9px;
+}
+.cogni-transcript-viewer {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cogni-transcript-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 7px;
+}
+.cogni-transcript-search-inp {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8fafc;
+  font-size: 12px;
+  outline: none;
+}
+.cogni-transcript-search-inp:focus {
+  border-color: #38bdf8;
+}
+.cogni-ts-note {
+  font-size: 10.5px;
+  color: #fde68a;
+  margin-bottom: 6px;
+}
+.cogni-ts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.cogni-ts-cue {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+.cogni-ts-cue.is-paged-hidden {
+  display: none;
+}
+.cogni-ts-jump-btn,
+.cogni-ts-badge {
+  flex-shrink: 0;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 5px;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+.cogni-ts-jump-btn:hover { background: rgba(56, 189, 248, 0.22); }
+.cogni-transcript-more-btn {
+  margin-top: 7px;
+  width: 100%;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #bae6fd;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cogni-transcript-more-btn:hover { background: rgba(255, 255, 255, 0.12); }
+
+body.light-theme .cogni-math-block,
+[data-theme="light"] .cogni-math-block {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.15);
+}
+body.light-theme .cogni-math-render,
+body.light-theme .cogni-math-inline,
+body.light-theme .cogni-ts-cue,
+[data-theme="light"] .cogni-math-render,
+[data-theme="light"] .cogni-math-inline,
+[data-theme="light"] .cogni-ts-cue {
+  color: #0f172a;
+}
+@media (max-width: 520px) {
+  .cogni-video-thumb { width: 96px; height: 54px; }
+  .cogni-math-render { font-size: 13px; }
+}

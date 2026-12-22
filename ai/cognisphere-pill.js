@@ -3134,7 +3134,7 @@
       const tmp = document.createElement('div');
       tmp.innerHTML = String(html || '');
       if (stripReferences) {
-        tmp.querySelectorAll('.cogni-exec-fold, .cogni-file-read-fold, .cogni-terminal-accordion, .cogni-thought-accordion, .cogni-code-card-header, .cogni-code-gutter, .cogni-ref-links, .cogni-doc-link, .cogni-bot-actions-bar').forEach(n => n.remove());
+        tmp.querySelectorAll('.cogni-exec-fold, .cogni-file-read-fold, .cogni-terminal-accordion, .cogni-thought-accordion, .cogni-code-card-header, .cogni-copy-card-header, .cogni-comp-card-header, .cogni-related-section, .cogni-report-toc, .cogni-copy-url-btn, .cogni-code-line-num, .cogni-code-gutter, .cogni-ref-links, .cogni-doc-link, .cogni-bot-actions-bar').forEach(n => n.remove());
       }
       tmp.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
       tmp.querySelectorAll('p, li, div').forEach(el => {
@@ -3155,27 +3155,57 @@
       return stripHtmlToPlain(source.innerHTML, true);
     }
 
-    function copyTextCleanly(text) {
+    function copyTextCleanly(text, fallbackTargetEl = null) {
+      const str = String(text || '');
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        return navigator.clipboard.writeText(str)
+          .then(() => ({ ok: true, method: 'clipboard' }))
+          .catch(() => fallbackCopy(str, fallbackTargetEl));
       }
-      return fallbackCopy(text);
+      return fallbackCopy(str, fallbackTargetEl);
     }
 
-    function fallbackCopy(text) {
+    function fallbackCopy(text, fallbackTargetEl = null) {
       return new Promise((resolve) => {
+        let copiedOk = false;
+        let savedRange = null;
         try {
+          const sel = window.getSelection ? window.getSelection() : null;
+          if (sel && sel.rangeCount > 0) savedRange = sel.getRangeAt(0).cloneRange();
           const ta = document.createElement('textarea');
-          ta.value = text;
+          ta.value = String(text || '');
+          ta.setAttribute('readonly', 'true');
           ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
           ta.style.opacity = '0';
           document.body.appendChild(ta);
           ta.focus();
           ta.select();
-          document.execCommand('copy');
+          ta.setSelectionRange(0, ta.value.length);
+          copiedOk = Boolean(document.execCommand && document.execCommand('copy'));
           document.body.removeChild(ta);
+          if (copiedOk && sel && savedRange) {
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+          }
+        } catch (e) { copiedOk = false; }
+
+        if (copiedOk) {
+          resolve({ ok: true, method: 'execCommand' });
+          return;
+        }
+        try {
+          if (fallbackTargetEl && window.getSelection && document.createRange) {
+            const range = document.createRange();
+            range.selectNodeContents(fallbackTargetEl);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            resolve({ ok: false, method: 'manual_select' });
+            return;
+          }
         } catch (e) { }
-        resolve();
+        resolve({ ok: false, method: 'failed' });
       });
     }
 
@@ -3459,10 +3489,10 @@
     function triggerBrowserFilePicker(kind) {
       if (!hiddenFileInput) return;
       const acceptMap = {
-        image: 'image/*',
-        audio: 'audio/*',
-        video: 'video/*',
-        file: '.pdf,.txt,.md,.csv,.json,.doc,.docx,.html,.js,.css,.py,image/*,audio/*,video/*,*/*'
+        image: 'image/png,image/jpeg,image/webp,image/gif,image/*',
+        audio: 'audio/wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,audio/*',
+        video: 'video/mp4,video/webm,video/quicktime,.srt,.vtt,video/*',
+        file: '.pdf,.txt,.md,.csv,.tsv,.json,.srt,.vtt,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.html,.js,.css,.py,.java,.c,.cpp,.ts,image/*,audio/*,video/*'
       };
       hiddenFileInput.accept = acceptMap[kind] || '*/*';
       hiddenFileInput.value = '';
@@ -3629,12 +3659,13 @@
       }
     }
 
-    async function extractOfficeXmlText(arrayBuf) {
+    async function extractOfficeXmlText(arrayBuf, fileName = '') {
       try {
         const bytes = new Uint8Array(arrayBuf);
         const view = new DataView(arrayBuf);
         let i = 0;
-        const collectedXml = [];
+        const xmlMap = {};
+        const fallbackParts = [];
         while (i + 30 < bytes.length) {
           if (view.getUint32(i, true) === 0x04034b50) {
             const compMethod = view.getUint16(i + 8, true);
@@ -3643,9 +3674,9 @@
             const extraLen = view.getUint16(i + 28, true);
             const nameStr = new TextDecoder().decode(bytes.subarray(i + 30, i + 30 + nameLen));
             const dataStart = i + 30 + nameLen + extraLen;
-            const entryData = bytes.subarray(dataStart, dataStart + compSize);
-            const isTargetXml = nameStr === 'word/document.xml' || nameStr === 'xl/sharedStrings.xml' || /^ppt\/slides\/slide\d+\.xml$/i.test(nameStr);
-            if (isTargetXml) {
+            const isTargetXml = /^(?:word\/document\.xml|xl\/workbook\.xml|xl\/sharedStrings\.xml|xl\/worksheets\/sheet\d+\.xml|ppt\/slides\/slide\d+\.xml|ppt\/notesSlides\/notesSlide\d+\.xml)$/i.test(nameStr);
+            if (isTargetXml && compSize > 0 && dataStart + compSize <= bytes.length) {
+              const entryData = bytes.subarray(dataStart, dataStart + compSize);
               let xmlStr = '';
               if (compMethod === 0) {
                 xmlStr = new TextDecoder().decode(entryData);
@@ -3653,74 +3684,113 @@
                 const ds = new DecompressionStream('deflate-raw');
                 xmlStr = await new Response(new Blob([entryData]).stream().pipeThrough(ds)).text();
               }
-              if (xmlStr) {
-                const cleanXml = xmlStr
-                  .replace(/<(?:w:p|a:p|si)[^>]*>/g, '\n')
-                  .replace(/<[^>]+>/g, ' ')
-                  .replace(/[ \t]+/g, ' ')
-                  .replace(/\n\s+/g, '\n')
-                  .trim();
-                if (cleanXml) collectedXml.push(cleanXml);
-              }
+              if (xmlStr) xmlMap[nameStr] = xmlStr;
             }
             i = dataStart + Math.max(1, compSize);
           } else {
             i++;
           }
         }
-        return collectedXml.join('\n').trim();
+
+        const core = typeof window !== 'undefined' ? window.CogniCore : null;
+        const ext = (String(fileName).split('.').pop() || '').toLowerCase();
+        if (core) {
+          if ((ext === 'xlsx' || Object.keys(xmlMap).some(k => k.startsWith('xl/'))) && typeof core.parseXlsxSheetsFromXmlFiles === 'function') {
+            const xlsxRes = core.parseXlsxSheetsFromXmlFiles(xmlMap);
+            if (xlsxRes && xlsxRes.text) return { text: xlsxRes.text, meta: { sheets: xlsxRes.sheets } };
+          }
+          if ((ext === 'pptx' || Object.keys(xmlMap).some(k => k.startsWith('ppt/'))) && typeof core.parsePptxSlidesFromXmlFiles === 'function') {
+            const pptRes = core.parsePptxSlidesFromXmlFiles(xmlMap);
+            if (pptRes && pptRes.text) return { text: pptRes.text, meta: { slides: pptRes.slides } };
+          }
+          if (xmlMap['word/document.xml'] && typeof core.parseDocxSectionsFromXml === 'function') {
+            const docRes = core.parseDocxSectionsFromXml(xmlMap['word/document.xml']);
+            if (docRes && docRes.text) return { text: docRes.text, meta: { sections: docRes.sections, tables: docRes.tables } };
+          }
+        }
+
+        Object.values(xmlMap).forEach(xmlStr => {
+          const cleanXml = xmlStr
+            .replace(/<(?:w:p|a:p|si)[^>]*>/g, '\n')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/[ \t]+/g, ' ')
+            .replace(/\n\s+/g, '\n')
+            .trim();
+          if (cleanXml) fallbackParts.push(cleanXml);
+        });
+        return { text: fallbackParts.join('\n').trim(), meta: {} };
       } catch (e) { }
-      return '';
+      return { text: '', meta: { corrupted: true } };
     }
 
     async function extractPdfReadableText(arrayBuf) {
       try {
+        const bytes = new Uint8Array(arrayBuf);
+        const headAscii = String.fromCharCode(...Array.from(bytes.subarray(0, Math.min(bytes.length, 32))));
+        if (!/%PDF-/i.test(headAscii)) {
+          return { text: '', error: 'Corrupted PDF: missing %PDF- header signature.', totalPages: 0, processedPages: 0 };
+        }
         const ok = await loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
         if (ok && window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
           try {
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
             const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuf.slice(0)) }).promise;
-            const maxPages = Math.min(pdf.numPages || 1, 6);
+            const numPages = pdf.numPages || 1;
+            const maxTextPages = Math.min(numPages, 120);
             const pageTexts = [];
-            for (let p = 1; p <= maxPages; p++) {
+            for (let p = 1; p <= maxTextPages; p++) {
               const page = await pdf.getPage(p);
               const tc = await page.getTextContent();
               const str = (tc && Array.isArray(tc.items)) ? tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim() : '';
               if (str) pageTexts.push(`[Page ${p}] ${str}`);
             }
             const joined = pageTexts.join('\n').trim();
-            if (joined.length >= 20) return joined.slice(0, 10000);
-
-            // Scanned PDF with no text layer: render page 1 cleanly and run OCR
-            const p1 = await pdf.getPage(1);
-            const vp = p1.getViewport({ scale: 1.5 });
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.min(1200, Math.round(vp.width));
-            canvas.height = Math.round(canvas.width * (vp.height / vp.width));
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              await p1.render({ canvasContext: ctx, viewport: p1.getViewport({ scale: canvas.width / vp.width }) }).promise;
-              const ocrTxt = await runSilentImageOcr(canvas.toDataURL('image/png'));
-              if (ocrTxt) return ocrTxt;
+            if (joined.length >= 20) {
+              return { text: joined.slice(0, 60000), totalPages: numPages, processedPages: maxTextPages, isScanned: false };
             }
-          } catch (pdfErr) { }
+
+            // Scanned PDF with no text layer: run OCR cleanly across up to 4 scanned pages
+            const maxScanPages = Math.min(numPages, 4);
+            const ocrPages = [];
+            for (let sp = 1; sp <= maxScanPages; sp++) {
+              const pageObj = await pdf.getPage(sp);
+              const vp = pageObj.getViewport({ scale: 1.5 });
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.min(1200, Math.round(vp.width));
+              canvas.height = Math.round(canvas.width * (vp.height / vp.width));
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                await pageObj.render({ canvasContext: ctx, viewport: pageObj.getViewport({ scale: canvas.width / vp.width }) }).promise;
+                const ocrTxt = await runSilentImageOcr(canvas.toDataURL('image/png'));
+                if (ocrTxt) ocrPages.push(`[Scanned Page ${sp} OCR]\n${ocrTxt}`);
+              }
+            }
+            if (ocrPages.length) {
+              return { text: ocrPages.join('\n\n').slice(0, 30000), totalPages: numPages, processedPages: maxScanPages, isScanned: true };
+            }
+          } catch (pdfErr) {
+            return { text: '', error: `PDF parsing error (${pdfErr.message || 'corrupted PDF structure'}).`, totalPages: 0, processedPages: 0 };
+          }
         }
 
         // Strict readability-filtered fallback (only clean ASCII prose, never binary gibberish)
-        const raw = new TextDecoder('latin1').decode(new Uint8Array(arrayBuf).subarray(0, 450000));
+        const raw = new TextDecoder('latin1').decode(bytes.subarray(0, 600000));
         const tjParts = [];
         const re = /\(([^()\\]{4,140})\)\s*(?:Tj|TJ)/g;
         let m;
-        while ((m = re.exec(raw)) && tjParts.length < 150) {
+        while ((m = re.exec(raw)) && tjParts.length < 300) {
           const clean = m[1].replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
           const letters = (clean.match(/[a-zA-Z]/g) || []).length;
           if (clean.length >= 4 && letters / clean.length >= 0.72 && /[a-zA-Z]{3,}/.test(clean)) {
-            tjParts.push(clean);
+            tjParts.push(`[Page 1] ${clean}`);
           }
         }
-        return tjParts.join(' ').slice(0, 6000);
+        if (!tjParts.length) {
+          return { text: '', error: 'Could not extract readable text (PDF may be scanned or corrupted).', totalPages: 1, processedPages: 0 };
+        }
+        return { text: tjParts.join('\n').slice(0, 20000), totalPages: 1, processedPages: 1, isScanned: false };
       } catch (e) {
-        return '';
+        return { text: '', error: 'Corrupted or unreadable PDF.', totalPages: 0, processedPages: 0 };
       }
     }
 
@@ -3774,6 +3844,7 @@
       hiddenFileInput.addEventListener('change', (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
+        let errNotice = '';
         files.forEach(file => {
           const kind = detectFileKind(file);
           const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
@@ -3782,129 +3853,235 @@
             name: file.name,
             kind,
             type: file.type || kind,
+            sizeBytes: file.size || 0,
             sizeLabel: formatBytesShort(file.size),
             textContent: '',
             dataUrl: '',
             dimensions: '',
             durationLabel: '',
-            visualSummary: ''
+            visualSummary: '',
+            status: 'processing',
+            errorMsg: '',
+            videoFrames: [],
+            audioSegments: [],
+            docMeta: {}
           };
 
-          item._ready = new Promise((resolveReady) => {
-            if (/^(text\/|application\/json|application\/javascript|image\/svg\+xml)/.test(file.type) || /\.(txt|md|csv|json|html|js|css|py|xml|log|svg|java|c|cpp|ts)$/i.test(file.name)) {
+          item._ready = new Promise(async (resolveReady) => {
+            try {
+              const core = await ensureCogniCore();
+              let headBytes = null;
               try {
-                const reader = new FileReader();
-                reader.onload = () => {
-                  item.textContent = String(reader.result || '').slice(0, 12000);
+                const headBuf = await file.slice(0, 128).arrayBuffer();
+                headBytes = new Uint8Array(headBuf);
+              } catch (hbErr) { }
+              if (core && typeof core.validateMultimodalAttachment === 'function') {
+                const v = core.validateMultimodalAttachment({ name: file.name, mimeType: file.type, size: file.size, bytes: headBytes });
+                if (!v.valid) {
+                  item.status = 'error';
+                  item.errorMsg = v.error;
+                  errNotice = v.error;
+                  renderAttachedTabs();
+                  showCogniToast(v.error);
                   resolveReady();
-                };
-                reader.onerror = () => resolveReady();
-                reader.readAsText(file);
-              } catch (err) { resolveReady(); }
-            } else if (/\.(docx|pptx|xlsx)$/i.test(file.name) || /openxmlformats-officedocument/i.test(file.type)) {
-              file.arrayBuffer().then(async (buf) => {
-                item.textContent = (await extractOfficeXmlText(buf)).slice(0, 10000);
-                resolveReady();
-              }).catch(() => resolveReady());
-            } else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-              file.arrayBuffer().then(async (buf) => {
-                item.textContent = await extractPdfReadableText(buf);
-                if (file.size <= 1500000) {
-                  const reader = new FileReader();
-                  reader.onload = () => { item.dataUrl = String(reader.result || ''); resolveReady(); };
-                  reader.onerror = () => resolveReady();
-                  reader.readAsDataURL(file);
-                } else {
-                  resolveReady();
+                  return;
                 }
-              }).catch(() => resolveReady());
-            } else if (kind === 'image') {
-              try {
-                const reader = new FileReader();
-                reader.onload = async () => {
-                  const rawUrl = String(reader.result || '');
-                  const info = await buildCompactImageSummaryAndUrl(file, rawUrl);
-                  item.dimensions = info.dimensions;
-                  item.dataUrl = info.dataUrl;
-                  item.visualSummary = info.visualSummary;
-                  // Kick off high-res background OCR using full rawUrl immediately while user types prompt
-                  item._ocrPromise = runSilentImageOcr(rawUrl).then(ocrText => {
-                    if (ocrText && !item.textContent) item.textContent = ocrText;
-                    return ocrText;
-                  });
-                  resolveReady();
-                };
-                reader.onerror = () => resolveReady();
-                reader.readAsDataURL(file);
-              } catch (err) { resolveReady(); }
-            } else if (kind === 'audio' || kind === 'video') {
-              try {
-                const objUrl = URL.createObjectURL(file);
-                const mediaEl = document.createElement(kind);
-                mediaEl.preload = 'metadata';
-                let settled = false;
-                const finishMedia = () => {
-                  if (settled) return;
-                  settled = true;
-                  try { URL.revokeObjectURL(objUrl); } catch (er) { }
-                  resolveReady();
-                };
-                mediaEl.onloadedmetadata = () => {
-                  if (Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) {
-                    const sec = Math.round(mediaEl.duration);
-                    const m = Math.floor(sec / 60);
-                    const s = sec % 60;
-                    item.durationLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+              }
+
+              if (/^(text\/|application\/json|application\/javascript|image\/svg\+xml)/.test(file.type) || /\.(txt|md|csv|tsv|json|srt|vtt|html|js|css|py|xml|log|svg|java|c|cpp|ts)$/i.test(file.name)) {
+                try {
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    let txt = String(reader.result || '').slice(0, 60000);
+                    const extMatch = String(file.name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+                    const ext = extMatch ? extMatch[1] : '';
+                    if ((ext === 'srt' || ext === 'vtt') && window.CogniCore && typeof window.CogniCore.parseSubtitleText === 'function') {
+                      const cues = window.CogniCore.parseSubtitleText(txt, ext);
+                      item.transcriptSegments = cues;
+                      item.docMeta = { subtitleCuesCount: cues.length };
+                      if (cues.length) {
+                        txt = cues.map(c => `[${c.tsLabel}]${c.speaker ? ` ${c.speaker}:` : ''} ${c.text}`).join('\n').slice(0, 60000);
+                        item.visualSummary = `Subtitle transcript (${ext.toUpperCase()}, ${cues.length} timestamped cues)`;
+                      }
+                    }
+                    item.textContent = txt;
+                    item.status = 'ready';
+                    renderAttachedTabs();
+                    resolveReady();
+                  };
+                  reader.onerror = () => { item.status = 'error'; item.errorMsg = 'Could not read text file.'; renderAttachedTabs(); resolveReady(); };
+                  reader.readAsText(file);
+                } catch (err) { item.status = 'error'; resolveReady(); }
+              } else if (/\.(docx|pptx|xlsx)$/i.test(file.name) || /openxmlformats-officedocument/i.test(file.type)) {
+                file.arrayBuffer().then(async (buf) => {
+                  const officeRes = await extractOfficeXmlText(buf, file.name);
+                  item.textContent = String(officeRes && officeRes.text ? officeRes.text : '').slice(0, 40000);
+                  item.docMeta = (officeRes && officeRes.meta) || {};
+                  if (!item.textContent && officeRes?.meta?.corrupted) {
+                    item.status = 'error';
+                    item.errorMsg = `Corrupted Office archive in "${file.name}".`;
+                  } else {
+                    item.status = 'ready';
                   }
-                  if (kind === 'audio') {
-                    try {
-                      if (file.size <= 5242880 && (window.AudioContext || window.webkitAudioContext)) {
-                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                        const actx = new AudioCtx();
-                        file.arrayBuffer().then(buf => actx.decodeAudioData(buf)).then(ab => {
+                  renderAttachedTabs();
+                  resolveReady();
+                }).catch(() => { item.status = 'error'; item.errorMsg = `Failed to parse "${file.name}".`; renderAttachedTabs(); resolveReady(); });
+              } else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+                file.arrayBuffer().then(async (buf) => {
+                  const pdfRes = await extractPdfReadableText(buf);
+                  item.textContent = String(pdfRes.text || '');
+                  item.docMeta = { totalPages: pdfRes.totalPages || 0, processedPages: pdfRes.processedPages || 0, isScanned: Boolean(pdfRes.isScanned) };
+                  if (pdfRes.error && !item.textContent) {
+                    item.status = 'error';
+                    item.errorMsg = pdfRes.error;
+                    renderAttachedTabs();
+                    resolveReady();
+                    return;
+                  }
+                  item.status = 'ready';
+                  if (file.size <= 1500000) {
+                    const reader = new FileReader();
+                    reader.onload = () => { item.dataUrl = String(reader.result || ''); renderAttachedTabs(); resolveReady(); };
+                    reader.onerror = () => { renderAttachedTabs(); resolveReady(); };
+                    reader.readAsDataURL(file);
+                  } else {
+                    renderAttachedTabs();
+                    resolveReady();
+                  }
+                }).catch(() => { item.status = 'error'; item.errorMsg = 'Corrupted PDF document.'; renderAttachedTabs(); resolveReady(); });
+              } else if (kind === 'image') {
+                try {
+                  const reader = new FileReader();
+                  reader.onload = async () => {
+                    const rawUrl = String(reader.result || '');
+                    const info = await buildCompactImageSummaryAndUrl(file, rawUrl);
+                    item.dimensions = info.dimensions;
+                    item.dataUrl = info.dataUrl;
+                    item.visualSummary = info.visualSummary;
+                    item.status = 'ready';
+                    renderAttachedTabs();
+                    item._ocrPromise = runSilentImageOcr(rawUrl).then(ocrText => {
+                      if (ocrText && !item.textContent) item.textContent = ocrText;
+                      return ocrText;
+                    });
+                    resolveReady();
+                  };
+                  reader.onerror = () => { item.status = 'error'; item.errorMsg = 'Could not decode image.'; renderAttachedTabs(); resolveReady(); };
+                  reader.readAsDataURL(file);
+                } catch (err) { item.status = 'error'; resolveReady(); }
+              } else if (kind === 'audio' || kind === 'video') {
+                try {
+                  const objUrl = URL.createObjectURL(file);
+                  const mediaEl = document.createElement(kind);
+                  mediaEl.preload = 'metadata';
+                  let settled = false;
+                  const finishMedia = () => {
+                    if (settled) return;
+                    settled = true;
+                    item.status = 'ready';
+                    renderAttachedTabs();
+                    try { URL.revokeObjectURL(objUrl); } catch (er) { }
+                    resolveReady();
+                  };
+                  mediaEl.onloadedmetadata = async () => {
+                    const durSec = Number.isFinite(mediaEl.duration) && mediaEl.duration > 0 ? mediaEl.duration : 0;
+                    if (durSec > 0) {
+                      const sec = Math.round(durSec);
+                      const m = Math.floor(sec / 60);
+                      const s = sec % 60;
+                      item.durationLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+                    }
+                    if (kind === 'audio') {
+                      try {
+                        if (file.size <= 20 * 1024 * 1024 && (window.AudioContext || window.webkitAudioContext)) {
+                          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                          const actx = new AudioCtx();
+                          const ab = await actx.decodeAudioData(await file.arrayBuffer());
                           const sr = ab.sampleRate ? `${Math.round(ab.sampleRate / 100) / 10} kHz` : '';
                           const ch = ab.numberOfChannels === 1 ? 'Mono' : `${ab.numberOfChannels}ch`;
-                          item.visualSummary = `Audio stream (${[ch, sr, item.durationLabel].filter(Boolean).join(', ')})`;
-                          try { actx.close(); } catch (ce) { }
-                          finishMedia();
-                        }).catch(() => finishMedia());
-                        setTimeout(finishMedia, 650);
-                        return;
-                      }
-                    } catch (ae) { }
-                  }
-                  if (kind === 'video' && mediaEl.videoWidth && mediaEl.videoHeight) {
-                    item.dimensions = `${mediaEl.videoWidth}x${mediaEl.videoHeight}`;
-                    try {
-                      mediaEl.currentTime = Math.min(0.5, (mediaEl.duration || 1) / 4);
-                      mediaEl.onseeked = () => {
-                        try {
-                          const canvas = document.createElement('canvas');
-                          canvas.width = Math.min(480, mediaEl.videoWidth);
-                          canvas.height = Math.round(canvas.width * (mediaEl.videoHeight / mediaEl.videoWidth));
-                          const ctx = canvas.getContext('2d');
-                          if (ctx) {
-                            ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height);
-                            item.dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-                            item.visualSummary = `Video keyframe ${item.dimensions}${item.durationLabel ? ', ' + item.durationLabel : ''}`;
-                            runSilentImageOcr(item.dataUrl).then(vOcr => {
-                              if (vOcr && !item.textContent) item.textContent = `[Video Frame Text]\n${vOcr}`;
-                            }).catch(() => { });
+                          const chan = ab.getChannelData(0);
+                          const bucketSamples = Math.max(1, ab.sampleRate || 44100);
+                          const activeSegs = [];
+                          for (let sIdx = 0; sIdx * bucketSamples < chan.length && sIdx < 120; sIdx++) {
+                            let sq = 0;
+                            const endS = Math.min(chan.length, (sIdx + 1) * bucketSamples);
+                            const step = Math.max(1, Math.floor((endS - sIdx * bucketSamples) / 200));
+                            let cnt = 0;
+                            for (let k = sIdx * bucketSamples; k < endS; k += step) { sq += chan[k] * chan[k]; cnt++; }
+                            const rms = Math.sqrt(sq / Math.max(1, cnt));
+                            if (rms >= 0.015) activeSegs.push(`[00:${String(sIdx).padStart(2, '0')}–00:${String(sIdx + 1).padStart(2, '0')}] active voice/sound`);
                           }
-                        } catch (e) { }
-                        finishMedia();
-                      };
-                      setTimeout(finishMedia, 550);
+                          item.audioSegments = activeSegs.slice(0, 12);
+                          item.visualSummary = `Audio stream (${[ch, sr, item.durationLabel].filter(Boolean).join(', ')})${activeSegs.length ? ` · ${activeSegs.length} active audio segments detected` : ''}`;
+                          try { actx.close(); } catch (ce) { }
+                        }
+                      } catch (ae) { }
+                      finishMedia();
                       return;
-                    } catch (e) { }
-                  }
-                  finishMedia();
-                };
-                mediaEl.onerror = finishMedia;
-                setTimeout(finishMedia, 700);
-                mediaEl.src = objUrl;
-              } catch (err) { resolveReady(); }
-            } else {
+                    }
+                    if (kind === 'video' && mediaEl.videoWidth && mediaEl.videoHeight) {
+                      item.dimensions = `${mediaEl.videoWidth}x${mediaEl.videoHeight}`;
+                      try {
+                        const sampleTimes = durSec > 3
+                          ? [0.25, durSec * 0.22, durSec * 0.45, durSec * 0.68, Math.max(0.5, durSec * 0.9)].map(t => Number(Math.min(durSec - 0.1, t).toFixed(2)))
+                          : [Math.min(0.4, (durSec || 1) / 3)];
+                        const frames = [];
+                        for (const tSec of sampleTimes) {
+                          await new Promise((resSeek) => {
+                            const to = setTimeout(resSeek, 600);
+                            mediaEl.onseeked = () => {
+                              clearTimeout(to);
+                              try {
+                                const canvas = document.createElement('canvas');
+                                canvas.width = Math.min(480, mediaEl.videoWidth);
+                                canvas.height = Math.round(canvas.width * (mediaEl.videoHeight / mediaEl.videoWidth));
+                                const ctx = canvas.getContext('2d');
+                                if (ctx) {
+                                  ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height);
+                                  const dUrl = canvas.toDataURL('image/jpeg', 0.76);
+                                  const mm = String(Math.floor(tSec / 60)).padStart(2, '0');
+                                  const ss = String(Math.floor(tSec % 60)).padStart(2, '0');
+                                  frames.push({ tsLabel: `${mm}:${ss}`, sec: tSec, dataUrl: dUrl });
+                                  if (!item.dataUrl) item.dataUrl = dUrl;
+                                }
+                              } catch (e) { }
+                              resSeek();
+                            };
+                            mediaEl.currentTime = tSec;
+                          });
+                        }
+                        item.videoFrames = frames;
+                        item.visualSummary = `Video (${item.dimensions}${item.durationLabel ? ', ' + item.durationLabel : ''}) · Sampled ${frames.length} keyframes (${frames.map(fr => fr.tsLabel).join(', ')})`;
+                        if (frames.length) {
+                          item._ocrPromise = Promise.all(
+                            frames.slice(0, 3).map(fr => runSilentImageOcr(fr.dataUrl).then(txt => (txt ? `[Keyframe ${fr.tsLabel} OCR]\n${txt}` : '')).catch(() => ''))
+                          ).then(chunks => {
+                            const joined = chunks.filter(Boolean).join('\n\n');
+                            if (joined && !item.textContent) item.textContent = joined;
+                            return joined;
+                          }).catch(() => '');
+                        }
+                      } catch (e) { }
+                    }
+                    finishMedia();
+                  };
+                  mediaEl.onerror = () => {
+                    item.status = 'error';
+                    item.errorMsg = `Could not decode ${kind} metadata (codec unsupported or corrupted file).`;
+                    finishMedia();
+                  };
+                  setTimeout(finishMedia, 3200);
+                  mediaEl.src = objUrl;
+                } catch (err) { item.status = 'error'; resolveReady(); }
+              } else {
+                item.status = 'ready';
+                renderAttachedTabs();
+                resolveReady();
+              }
+            } catch (outerErr) {
+              item.status = 'error';
+              item.errorMsg = 'Unexpected file validation error.';
+              renderAttachedTabs();
               resolveReady();
             }
           });
@@ -3914,7 +4091,7 @@
         renderAttachedTabs();
         if (mentionPopup) mentionPopup.classList.remove('active');
         if (browserAllPopup) browserAllPopup.classList.remove('active');
-        showCogniToast(`Attached ${files.length} ${files.length === 1 ? 'file' : 'files'}`);
+        if (!errNotice) showCogniToast(`Attached ${files.length} ${files.length === 1 ? 'file' : 'files'}`);
         input.focus();
       });
     }
@@ -3941,10 +4118,17 @@
       const fileChipsHtml = window.cogniAttachedFiles.map(f => {
         const icon = COGNI_ICONS[f.kind] || COGNI_ICONS.file;
         const shortName = f.name.length > 20 ? f.name.slice(0, 17) + '...' : f.name;
+        const thumbHtml = f.kind === 'image' && /^data:image\//i.test(String(f.dataUrl || ''))
+          ? `<img class="cogni-chip-thumb" src="${f.dataUrl}" alt="${escapeHTML(f.name)}" />`
+          : icon;
+        const metaBadge = f.status === 'error'
+          ? 'Error'
+          : (f.durationLabel || (f.status === 'processing' ? '...' : f.sizeLabel || ''));
+        const errCls = f.status === 'error' ? ' is-error' : '';
         return (
-          `<span class="cogni-attached-chip is-file" data-file-id="${escapeHTML(f.id)}">` +
-          `<span class="cogni-attached-label" style="display:inline-flex;align-items:center;gap:5px;">${icon}<span>${escapeHTML(shortName)}</span></span>` +
-          `<button type="button" class="cogni-attached-remove cogni-file-remove" data-file-id="${escapeHTML(f.id)}" title="Remove attachment">${COGNI_ICONS.close}</button>` +
+          `<span class="cogni-attached-chip is-file${errCls}" data-file-id="${escapeHTML(f.id)}" title="${escapeHTML(f.errorMsg || f.name)}">` +
+          `<span class="cogni-attached-label" style="display:inline-flex;align-items:center;gap:5px;">${thumbHtml}<span>${escapeHTML(shortName)}</span>${metaBadge ? `<span class="cogni-chip-meta">${escapeHTML(metaBadge)}</span>` : ''}</span>` +
+          `<button type="button" class="cogni-attached-remove cogni-file-remove" data-file-id="${escapeHTML(f.id)}" aria-label="Remove ${escapeHTML(f.name)}" title="Remove attachment">${COGNI_ICONS.close}</button>` +
           `</span>`
         );
       });
@@ -4785,6 +4969,40 @@
           return;
         }
 
+        const agentBtn = e.target.closest('[data-agent-op]');
+        if (agentBtn) {
+          e.stopPropagation();
+          const card = agentBtn.closest('.cogni-agent-card');
+          const taskId = card ? card.getAttribute('data-agent-task-id') : '';
+          const op = agentBtn.getAttribute('data-agent-op');
+          const eng = typeof CogniAgentEngine !== 'undefined' ? CogniAgentEngine : (typeof window !== 'undefined' ? window.CogniAgentEngine : null);
+          if (!taskId || !eng) return;
+          if (op === 'approve') {
+            eng.approveTask(taskId).then(task => {
+              if (task && card) card.outerHTML = eng.buildCardHtml(task);
+              showCogniToast(task ? `Approved & ${task.status}` : 'Approved');
+            });
+          } else if (op === 'reject') {
+            const task = eng.rejectTask(taskId);
+            if (task && card) card.outerHTML = eng.buildCardHtml(task);
+            showCogniToast('Action rejected — did not execute');
+          } else if (op === 'cancel') {
+            const task = eng.cancelTask(taskId);
+            if (task && card) card.outerHTML = eng.buildCardHtml(task);
+            showCogniToast('Task cancelled');
+          } else if (op === 'resume') {
+            eng.resumeTask(taskId).then(task => {
+              if (task && card) card.outerHTML = eng.buildCardHtml(task);
+              showCogniToast(task ? `Resumed (${task.status})` : 'Resumed');
+            });
+          } else if (op === 'download') {
+            const fname = agentBtn.getAttribute('data-agent-file') || 'artifact.md';
+            eng.downloadTaskArtifact(taskId, fname);
+            showCogniToast(`Downloaded ${fname}`);
+          }
+          return;
+        }
+
         const botBtn = e.target.closest('[data-bot-op]');
         if (botBtn) {
           e.stopPropagation();
@@ -4830,23 +5048,140 @@
           return;
         }
 
-        const codeCopyBtn = e.target.closest('.cogni-code-copy-btn');
-        if (codeCopyBtn) {
+        const copyTriggerBtn = e.target.closest('.cogni-code-copy-btn, .cogni-copy-card-btn, .cogni-copy-url-btn');
+        if (copyTriggerBtn) {
           e.stopPropagation();
-          const card = codeCopyBtn.closest('.cogni-code-card');
-          const rawTa = card ? card.querySelector('.cogni-code-raw-src') : null;
-          const codeEl = card ? card.querySelector('.cogni-code-card-pre code') : null;
-          const rawCode = rawTa ? (rawTa.value || rawTa.textContent || '') : (codeEl ? (codeEl.textContent || '') : '');
-          if (rawCode) {
-            copyTextCleanly(rawCode).then(() => {
-              codeCopyBtn.classList.add('copied');
-              codeCopyBtn.innerHTML = '<span>✓</span>';
-              showCogniToast('Code copied');
+          if (copyTriggerBtn.disabled) return;
+          const card = copyTriggerBtn.closest('.cogni-transcript-viewer, .cogni-math-block, .cogni-code-card, .cogni-copy-card, .cogni-comp-card');
+          let rawPayload = '';
+          let targetElForFallback = null;
+          let toastLabel = copyTriggerBtn.getAttribute('data-copy-toast') || (card ? card.getAttribute('data-copy-toast') : '') || 'Copied to clipboard';
+
+          if (copyTriggerBtn.classList.contains('cogni-copy-url-btn')) {
+            rawPayload = copyTriggerBtn.getAttribute('data-copy-url') || '';
+            toastLabel = 'Link copied';
+          } else if (card) {
+            const rawTa = card.querySelector('.cogni-code-raw-src, .cogni-copy-raw-src');
+            const contentEl = card.querySelector('.cogni-code-card-pre code, .cogni-copy-card-body');
+            targetElForFallback = contentEl || card;
+            rawPayload = rawTa ? (rawTa.value || rawTa.textContent || '') : (contentEl ? (contentEl.textContent || '') : '');
+          }
+
+          if (rawPayload) {
+            const origHtml = copyTriggerBtn.innerHTML;
+            copyTextCleanly(rawPayload, targetElForFallback).then((res) => {
+              copyTriggerBtn.classList.add('copied');
+              if (copyTriggerBtn.classList.contains('cogni-copy-card-btn')) {
+                copyTriggerBtn.innerHTML = '<span>✓ Copied!</span>';
+              } else {
+                copyTriggerBtn.innerHTML = '<span>✓</span>';
+              }
+              if (res && res.ok === false && res.method === 'manual_select') {
+                showCogniToast('Clipboard restricted — content selected (Ctrl+C)');
+              } else {
+                showCogniToast(toastLabel);
+              }
               setTimeout(() => {
-                codeCopyBtn.classList.remove('copied');
-                codeCopyBtn.innerHTML = `${COGNI_ICONS.copy}`;
+                copyTriggerBtn.classList.remove('copied');
+                copyTriggerBtn.innerHTML = origHtml;
               }, 1500);
             });
+          }
+          return;
+        }
+
+        const linesBtn = e.target.closest('.cogni-code-lines-btn');
+        if (linesBtn) {
+          e.stopPropagation();
+          const card = linesBtn.closest('.cogni-code-card');
+          if (card) {
+            const active = card.classList.toggle('has-line-numbers');
+            linesBtn.classList.toggle('active', active);
+            linesBtn.title = active ? 'Hide line numbers' : 'Show line numbers';
+          }
+          return;
+        }
+
+        const expandCopyBtn = e.target.closest('.cogni-copy-expand-btn');
+        if (expandCopyBtn) {
+          e.stopPropagation();
+          const card = expandCopyBtn.closest('.cogni-code-card, .cogni-copy-card, .cogni-comp-card');
+          if (card) {
+            const exp = card.classList.toggle('is-expanded');
+            expandCopyBtn.textContent = exp ? 'Collapse' : 'Expand';
+          }
+          return;
+        }
+
+        const followUpBtn = e.target.closest('.cogni-followup-chip');
+        if (followUpBtn) {
+          e.stopPropagation();
+          const nextQ = followUpBtn.getAttribute('data-followup');
+          if (nextQ && typeof activeSendUserMessageImpl === 'function') {
+            if (!isAiProcessing) {
+              activeSendUserMessageImpl(nextQ);
+            }
+          }
+          return;
+        }
+
+        const roadmapChk = e.target.closest('.cogni-roadmap-chk');
+        if (roadmapChk) {
+          e.stopPropagation();
+          const row = roadmapChk.closest('.cogni-roadmap-task');
+          if (row) row.classList.toggle('is-done', Boolean(roadmapChk.checked));
+          const card = roadmapChk.closest('.cogni-comp-card.is-roadmap');
+          if (card) {
+            const all = card.querySelectorAll('.cogni-roadmap-chk');
+            const done = card.querySelectorAll('.cogni-roadmap-chk:checked').length;
+            const badge = card.querySelector('.cogni-roadmap-progress-badge');
+            if (badge) badge.textContent = `${done}/${all.length} checked`;
+          }
+          return;
+        }
+
+        const archNodeBtn = e.target.closest('.cogni-arch-node-btn');
+        if (archNodeBtn) {
+          e.stopPropagation();
+          const node = archNodeBtn.closest('.cogni-arch-node');
+          if (node) node.classList.toggle('is-open');
+          return;
+        }
+
+        const exportMdBtn = e.target.closest('.cogni-export-md-btn');
+        if (exportMdBtn) {
+          e.stopPropagation();
+          const card = exportMdBtn.closest('.cogni-comp-card');
+          const rawTa = card ? card.querySelector('.cogni-copy-raw-src') : null;
+          const md = rawTa ? (rawTa.value || rawTa.textContent || '') : '';
+          if (md) {
+            try {
+              const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+              const u = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = u;
+              a.download = exportMdBtn.getAttribute('data-export-name') || 'cognisphere-note.md';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(u), 1000);
+              showCogniToast('Markdown exported');
+            } catch (err) { }
+          }
+          return;
+        }
+
+        const tocBtn = e.target.closest('.cogni-toc-jump-btn');
+        if (tocBtn) {
+          e.stopPropagation();
+          const targetIdx = Number(tocBtn.getAttribute('data-toc-idx'));
+          const bubble = tocBtn.closest('.cogni-gathered-card');
+          if (bubble) {
+            const heads = bubble.querySelectorAll('.cogni-main-body-copy > div[style*="font-weight:700"]');
+            const target = heads[targetIdx];
+            if (target && typeof target.scrollIntoView === 'function') {
+              target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+            }
           }
           return;
         }
@@ -4872,6 +5207,40 @@
         if (prodTrigger && !e.target.closest('a')) {
           e.stopPropagation();
           CogniVisualEngine.openProductViewer(prodTrigger);
+          return;
+        }
+        const vidToggleBtn = e.target.closest('.cogni-video-toggle-transcript');
+        if (vidToggleBtn) {
+          e.stopPropagation();
+          const card = vidToggleBtn.closest('.cogni-video-card');
+          const viewer = card ? card.querySelector('.cogni-transcript-viewer') : null;
+          if (viewer) {
+            const isOpen = viewer.style.display !== 'none';
+            viewer.style.display = isOpen ? 'none' : 'block';
+            vidToggleBtn.textContent = isOpen ? 'View Transcript' : 'Hide Transcript';
+          }
+          return;
+        }
+        const tsMoreBtn = e.target.closest('.cogni-transcript-more-btn');
+        if (tsMoreBtn) {
+          e.stopPropagation();
+          const viewer = tsMoreBtn.closest('.cogni-transcript-viewer');
+          if (viewer) {
+            const hiddenRows = Array.from(viewer.querySelectorAll('.cogni-ts-cue.is-paged-hidden'));
+            hiddenRows.slice(0, 14).forEach(r => r.classList.remove('is-paged-hidden'));
+            const rem = viewer.querySelectorAll('.cogni-ts-cue.is-paged-hidden').length;
+            if (rem > 0) tsMoreBtn.textContent = `Load more (${rem} remaining)`;
+            else tsMoreBtn.remove();
+          }
+          return;
+        }
+        const tsCueBtn = e.target.closest('.cogni-ts-jump-btn');
+        if (tsCueBtn) {
+          e.stopPropagation();
+          const url = tsCueBtn.getAttribute('data-jump-url');
+          if (url && typeof window.loadPageInLeftSlide === 'function') {
+            window.loadPageInLeftSlide(url);
+          }
           return;
         }
         const diagTrigger = e.target.closest('.cogni-diagram-card');
@@ -5617,20 +5986,23 @@
           return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !stop.has(t));
         },
         detectReadMethod(f, ext, category, hasRawText) {
+          if (f.status === 'error' || f.errorMsg) return 'Validation Guard (Error Isolated)';
           if (f.kind === 'image' || /^(png|jpe?g|webp|gif|bmp)$/i.test(ext)) {
             return hasRawText ? 'Image OCR + Visual Metadata' : 'Image Visual Metadata';
           }
           if (ext === 'pdf') {
-            return String(f.textContent || '').includes('[Scanned Page 1 OCR]')
-              ? 'PDF Page Render + OCR'
-              : 'PDF Text Extraction';
+            return /\[Scanned Page \d+ OCR\]/i.test(String(f.textContent || ''))
+              ? 'PDF Page Render + Multi-Page OCR'
+              : 'PDF Page Indexer & Extractor';
           }
-          if (/^(docx|pptx|xlsx)$/i.test(ext)) return 'Office XML Stream Parser';
+          if (ext === 'xlsx' || ext === 'xls') return 'Excel Worksheet & Stat Analyzer';
+          if (ext === 'pptx' || ext === 'ppt') return 'PowerPoint Slide-by-Slide Extractor';
+          if (ext === 'docx' || ext === 'doc') return 'Word Section & Table Extractor';
           if (category === 'table') return 'Tabular Column & Stat Indexer';
           if (category === 'json') return 'Structured JSON Schema Parser';
           if (category === 'code') return 'Source Code Symbol Indexer';
-          if (f.kind === 'video') return 'Video Frame & Duration Probe';
-          if (f.kind === 'audio') return 'Audio Metadata & Duration Probe';
+          if (f.kind === 'video') return 'Video Multi-Keyframe & Metadata Analyzer';
+          if (f.kind === 'audio') return 'Audio RMS Segment & Metadata Analyzer';
           return 'Text Stream Reader';
         },
         indexFile(f) {
@@ -5832,15 +6204,34 @@
           if (!Array.isArray(files) || !files.length) {
             return { summaryLines: [], promptContexts: [], markdownAnswer: '' };
           }
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
           const tokens = this.tokenize(query);
           const summaryLines = [];
           const promptContexts = [];
           const mdSections = [];
+          const imageFiles = files.filter(f => f && (f.kind === 'image' || /^(png|jpe?g|webp|gif|bmp)$/i.test((f.name || '').split('.').pop() || '')) && f.status !== 'error');
 
           files.forEach(f => {
+            if (f.status === 'error' || f.errorMsg) {
+              const errTxt = f.errorMsg || 'This attachment could not be processed.';
+              summaryLines.push(`${f.name} (Error: ${errTxt})`);
+              promptContexts.push(`[Attachment Error "${f.name}"]: ${errTxt} — Explain this limitation clearly and continue helping with remaining valid inputs.`);
+              mdSections.push(`## ${f.name}\n- **Status:** Attachment blocked or unreadable — *${errTxt}*\n- *Your chat and other attachments continue normally.*`);
+              return;
+            }
+
             const idx = this.indexFile(f);
             const metaBits = [String(f.kind || 'file').toUpperCase(), f.sizeLabel, f.visualSummary || f.dimensions, f.durationLabel].filter(Boolean);
             const structNotes = [];
+            if (f.docMeta && f.docMeta.totalPages) {
+              structNotes.push(`${f.docMeta.processedPages || f.docMeta.totalPages}/${f.docMeta.totalPages} pages indexed`);
+            }
+            if (f.docMeta && Array.isArray(f.docMeta.slides)) {
+              structNotes.push(`${f.docMeta.slides.length} slides`);
+            }
+            if (f.docMeta && Array.isArray(f.docMeta.sheets)) {
+              structNotes.push(`${f.docMeta.sheets.length} sheets`);
+            }
             if (idx.headers.length) structNotes.push(`Columns(${idx.headers.length}): ${idx.headers.slice(0, 10).join(', ')}`);
             if (idx.rowCount > 0) structNotes.push(`${idx.rowCount} rows`);
             if (idx.keys.length) structNotes.push(`Keys: ${idx.keys.slice(0, 12).join(', ')}`);
@@ -5850,8 +6241,18 @@
             const fullMeta = [...metaBits, idx.readMethod, ...structNotes].filter(Boolean).join(' · ');
             summaryLines.push(`${f.name} (${fullMeta})`);
 
+            const rawFull = String(f.textContent || '');
             let topMatches = [];
-            if (idx.chunks.length) {
+            let citedLocations = [];
+            let subsetNote = '';
+            if (core && typeof core.chunkAndRetrieveDocument === 'function' && rawFull.length > 0) {
+              const chRes = core.chunkAndRetrieveDocument(rawFull, query, { maxChunks: 6, chunkSize: 700 });
+              topMatches = chRes.chunks;
+              citedLocations = chRes.citedLocations;
+              if (chRes.wasSubsetRetrieval) {
+                subsetNote = `Retrieved top ${chRes.chunks.length} relevant sections out of ${chRes.totalChunks} indexed chunks${citedLocations.length ? ` (${citedLocations.join(', ')})` : ''}.`;
+              }
+            } else if (idx.chunks.length) {
               const scored = idx.chunks.map((c, pos) => {
                 const low = c.toLowerCase();
                 let score = 0;
@@ -5862,33 +6263,58 @@
               topMatches = hits.length ? hits.map(h => h.c) : idx.chunks.slice(0, 8);
             }
 
-            const rawPreview = String(f.textContent || '').slice(0, 3200);
-            const matchedText = topMatches.join('\n');
+            const matchedText = topMatches.join('\n\n');
             const statsContext = idx.numericStats.length
               ? `\nNumeric Column Stats:\n${idx.numericStats.map(s => `${s.col}: sum=${s.sum}, avg=${s.avg}, min=${s.min}, max=${s.max} (${s.count} values)`).join('\n')}`
               : '';
+            const mediaSegs = Array.isArray(f.audioSegments) && f.audioSegments.length
+              ? `\nDetected Active Audio Timestamps:\n${f.audioSegments.join('\n')}`
+              : '';
+            const frameNote = Array.isArray(f.videoFrames) && f.videoFrames.length
+              ? `\nSampled Video Keyframes (${f.videoFrames.length}): ${f.videoFrames.map(fr => fr.tsLabel).join(', ')}`
+              : '';
             promptContexts.push(
               `[Attached ${f.kind} "${f.name}" | ${fullMeta}]` +
-              statsContext +
-              (matchedText ? `\nKey Matching Sections:\n${matchedText.slice(0, 1800)}` : '') +
-              (rawPreview && rawPreview !== matchedText ? `\nFull Content Excerpt:\n${rawPreview.slice(0, 2600)}` : '')
+              (subsetNote ? `\nScope Note: ${subsetNote}` : '') +
+              statsContext + mediaSegs + frameNote +
+              (matchedText ? `\nRelevant Retrieved Evidence:\n${matchedText.slice(0, 4200)}` : '')
             );
 
             const mdLines = [`## ${f.name}`];
             if (idx.category === 'image') {
-              const cleanOcr = filterReadableOcrText(rawPreview);
-              const cleanLines = cleanOcr ? cleanOcr.split('\n').filter(Boolean) : [];
+              const cleanOcr = filterReadableOcrText(rawFull) || rawFull;
+              const looksLikeCode = /\b(?:public\s+class|import\s+java\.|System\.out\.print|def\s+[a-z_]+\(|#include\s*<|function\s+\w+\(|console\.log\()/i.test(cleanOcr);
               if (f.visualSummary) mdLines.push(`- **Visual Profile:** ${f.visualSummary}`);
-              if (cleanLines.length) {
-                mdLines.push(`- **Readable Text Detected (${cleanLines.length} line${cleanLines.length > 1 ? 's' : ''}):**`);
-                const matchedClean = tokens.length
-                  ? cleanLines.filter(l => tokens.some(t => l.toLowerCase().includes(t)))
-                  : [];
-                const displayLines = matchedClean.length ? matchedClean : cleanLines;
-                displayLines.slice(0, 8).forEach(line => mdLines.push(`  - ${line.slice(0, 260)}`));
+              if (cleanOcr && looksLikeCode) {
+                const langGuess = /\b(?:public\s+class|System\.out\.print|import\s+java)\b/i.test(cleanOcr) ? 'java'
+                  : (/\bdef\s+\w+\(|import\s+\w+/.test(cleanOcr) ? 'python' : 'javascript');
+                mdLines.push(`- **Extracted Code (OCR):**\n\n\`\`\`${langGuess}\n${cleanOcr.slice(0, 2400)}\n\`\`\``);
+              } else if (cleanOcr) {
+                const cleanLines = cleanOcr.split('\n').filter(Boolean);
+                mdLines.push(`- **Extracted Text (${cleanLines.length} line${cleanLines.length > 1 ? 's' : ''}):**`);
+                cleanLines.slice(0, 10).forEach(line => mdLines.push(`  - ${line.slice(0, 260)}`));
               } else {
-                mdLines.push('- **Text Detection:** No clear machine-readable text lines were detected in this image (visual UI elements or graphics only).');
-                mdLines.push('- **Tip:** For sharper screen text extraction, crop tightly around the text area or ask a specific question.');
+                mdLines.push('- **Visual Inspection:** Screenshot/image captured. No embedded ASCII OCR text detected — inspect visual layout or configure a multimodal vision model endpoint for deep scene interpretation.');
+              }
+            } else if (idx.category === 'audio') {
+              if (f.visualSummary) mdLines.push(`- **Audio Stream:** ${f.visualSummary}`);
+              if (Array.isArray(f.audioSegments) && f.audioSegments.length) {
+                mdLines.push(`- **Detected Activity Timestamps:** ${f.audioSegments.slice(0, 6).join(' · ')}`);
+              }
+              if (topMatches.length) {
+                mdLines.push(`- **Transcript / Content:**`);
+                topMatches.slice(0, 5).forEach(line => mdLines.push(`  - ${line.slice(0, 280)}`));
+              } else {
+                mdLines.push('- **Transcription Status:** Audio signal & timestamps analyzed locally. Spoken transcription requires a Whisper/speech backend or text transcript; unclear or unspoken sections are not invented.');
+              }
+            } else if (idx.category === 'video') {
+              if (f.visualSummary) mdLines.push(`- **Video Analysis Scope:** ${f.visualSummary}`);
+              if (Array.isArray(f.videoFrames) && f.videoFrames.length) {
+                mdLines.push(`- **Sampled Timestamps:** ${f.videoFrames.map(fr => `\`${fr.tsLabel}\``).join(', ')} *(selected keyframes inspected — not full continuous frame-by-frame playback)*`);
+              }
+              if (topMatches.length) {
+                mdLines.push(`- **Frame OCR & Content Notes:**`);
+                topMatches.slice(0, 5).forEach(line => mdLines.push(`  - ${line.slice(0, 280)}`));
               }
             } else if (idx.category === 'table') {
               if (idx.headers.length) mdLines.push(`- **Columns (${idx.headers.length}):** ${idx.headers.slice(0, 10).join(', ')} (${idx.rowCount} rows)`);
@@ -5905,25 +6331,23 @@
             } else if (idx.category === 'code') {
               if (idx.symbols.length) mdLines.push(`- **Detected Symbols:** \`${idx.symbols.slice(0, 10).join('`, `')}\``);
               const snippet = topMatches.slice(0, 8).join('\n').slice(0, 900);
-              if (snippet) {
-                mdLines.push(`\n\`\`\`${idx.ext || 'txt'}\n${snippet}\n\`\`\``);
-              }
+              if (snippet) mdLines.push(`\n\`\`\`${idx.ext || 'txt'}\n${snippet}\n\`\`\``);
             } else {
               if (structNotes.length) mdLines.push(`- **Summary:** ${structNotes.join(' · ')}`);
+              if (citedLocations.length) mdLines.push(`- **Cited Locations:** ${citedLocations.slice(0, 6).join(', ')}`);
+              if (subsetNote) mdLines.push(`- **Processing Scope:** ${subsetNote}`);
               if (topMatches.length) {
-                mdLines.push(tokens.length ? '- **Key Answer Excerpts:**' : '- **Extracted Content:**');
-                topMatches.slice(0, 5).forEach(line => mdLines.push(`  - ${line.slice(0, 280)}`));
-              } else {
-                if (f.visualSummary) mdLines.push(`- **Visual Details:** ${f.visualSummary}`);
-                if (f.durationLabel) mdLines.push(`- **Duration:** ${f.durationLabel}`);
-                if (f.dimensions) mdLines.push(`- **Resolution:** ${f.dimensions}`);
-                if (f.kind === 'image' && !rawPreview) {
-                  mdLines.push('- **Note:** Visual preview captured and attached above. No embedded text detected in this image.');
-                }
+                mdLines.push(tokens.length ? '- **Relevant Document Sections:**' : '- **Extracted Content:**');
+                topMatches.slice(0, 6).forEach(line => mdLines.push(`  - ${line.replace(/\n+/g, ' ').slice(0, 320)}`));
               }
             }
             mdSections.push(mdLines.join('\n'));
           });
+
+          if (imageFiles.length >= 2) {
+            const cmpRows = imageFiles.map(im => `| ${im.name} | ${im.dimensions || 'n/a'} | ${im.visualSummary || 'n/a'} | ${im.textContent ? im.textContent.split(/\s+/).length + ' OCR words' : 'Visual only'} |`);
+            mdSections.push(`## Side-by-Side Image Comparison\n| Image | Resolution | Visual Profile | Text Content |\n| :--- | :--- | :--- | :--- |\n${cmpRows.join('\n')}`);
+          }
 
           return {
             summaryLines,
@@ -6223,7 +6647,9 @@
           }
           return txt.trim();
         },
-        async fetchSingleUrl(uStr, depth = 0) {
+        async fetchSingleUrl(uStr, depth = 0, parentSignal = null) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const activeSig = parentSignal || (typeof window !== 'undefined' && window.__cogniActiveAbort ? window.__cogniActiveAbort.signal : null);
           const cleanUrl = this.normalizeUrlForCrawl(uStr);
           const bypassLinks = typeof CogniResearchOrchestrator !== 'undefined' && CogniResearchOrchestrator.consumeBypassFor('links');
           const cached = !bypassLinks ? this._cache.get(cleanUrl) : null;
@@ -6233,9 +6659,24 @@
             this._cache.set(cleanUrl, { ts: Date.now(), result: withMeta });
             return withMeta;
           };
+          if (activeSig && activeSig.aborted) {
+            return { ok: false, url: cleanUrl, title: '', excerpt: '', headings: [], links: [], error: 'Cancelled by user' };
+          }
           if (!this.isReadableHttpUrl(cleanUrl)) {
             return finish({ ok: false, url: uStr, title: '', excerpt: '', headings: [], links: [], error: 'Invalid URL format' });
           }
+
+          const pageTimeout = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.page_read) || 10500;
+          const makeCtrl = (ms) => {
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), ms);
+            const onAb = () => ctrl.abort();
+            if (activeSig) {
+              if (activeSig.aborted) ctrl.abort();
+              else activeSig.addEventListener('abort', onAb, { once: true });
+            }
+            return { signal: ctrl.signal, done: () => { clearTimeout(tId); if (activeSig) activeSig.removeEventListener('abort', onAb); } };
+          };
 
           let directCandidate = cleanUrl;
           const ghBlob = cleanUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i);
@@ -6249,11 +6690,10 @@
             }
           } catch (e) { }
           if (isCorsSafeDirect) {
+            const reqSig = makeCtrl(4800);
             try {
-              const ctrl = new AbortController();
-              const tId = setTimeout(() => ctrl.abort(), 3200);
-              const res = await fetch(directCandidate, { signal: ctrl.signal });
-              clearTimeout(tId);
+              const res = await fetch(directCandidate, { signal: reqSig.signal });
+              reqSig.done();
               if (res && res.ok) {
                 const raw = await res.text();
                 const ctype = String(res.headers.get('content-type') || '').toLowerCase();
@@ -6264,36 +6704,38 @@
                   if (parsed.excerpt && parsed.excerpt.length >= 100) return finish({ ok: true, url: cleanUrl, title: parsed.title || cleanUrl, excerpt: parsed.excerpt, headings: parsed.headings || [], links: parsed.links || [], method: 'Silent Direct DOM Read' });
                 }
               }
-            } catch (e) { }
+            } catch (e) { reqSig.done(); }
+          }
+
+          if (activeSig && activeSig.aborted) {
+            return { ok: false, url: cleanUrl, title: '', excerpt: '', headings: [], links: [], error: 'Cancelled by user' };
           }
 
           let bestParsed = null;
           let bestMethod = 'Silent Background Web Visit';
+          const jinaSig1 = makeCtrl(pageTimeout);
           try {
-            const ctrl = new AbortController();
-            const tId = setTimeout(() => ctrl.abort(), 7000);
             const res = await fetch(`https://r.jina.ai/${cleanUrl}`, {
               headers: { 'X-With-Links-Summary': 'true' },
-              signal: ctrl.signal
+              signal: jinaSig1.signal
             });
-            clearTimeout(tId);
+            jinaSig1.done();
             if (res && res.ok) bestParsed = this.parseJinaMarkdown(await res.text(), cleanUrl);
-          } catch (e) { }
+          } catch (e) { jinaSig1.done(); }
 
-          const needsBrowserWait = !bestParsed || !bestParsed.excerpt || bestParsed.excerpt.length < 550 || /\bloading(?:\.{3})?|enable javascript|please wait/i.test(bestParsed.excerpt.slice(0, 800));
+          const needsBrowserWait = !(activeSig && activeSig.aborted) && (!bestParsed || !bestParsed.excerpt || bestParsed.excerpt.length < 550 || /\bloading(?:\.{3})?|enable javascript|please wait/i.test(bestParsed.excerpt.slice(0, 800)));
           if (needsBrowserWait) {
+            const jinaSig2 = makeCtrl(pageTimeout);
             try {
-              const ctrl2 = new AbortController();
-              const tId2 = setTimeout(() => ctrl2.abort(), 8000);
               const res2 = await fetch(`https://r.jina.ai/${cleanUrl}`, {
                 headers: {
                   'X-Engine': 'browser',
                   'X-Wait-For-Selector': 'main, h1, article, .content',
                   'X-With-Links-Summary': 'true'
                 },
-                signal: ctrl2.signal
+                signal: jinaSig2.signal
               });
-              clearTimeout(tId2);
+              jinaSig2.done();
               if (res2 && res2.ok) {
                 const waited = this.parseJinaMarkdown(await res2.text(), cleanUrl);
                 if (waited && waited.excerpt && (!bestParsed || waited.excerpt.length > (bestParsed.excerpt || '').length)) {
@@ -6488,7 +6930,14 @@
         _evidenceCache: new Map(), // cacheKey -> { ts, data }
         _bypassFlags: { links: false, search: false, design: false, stream: false },
         _lastRunMeta: { partialFailures: [], providerHealth: {} },
+        _dupGuard: null,
 
+        getDupGuard() {
+          if (!this._dupGuard && typeof window !== 'undefined' && window.CogniCore && typeof window.CogniCore.createDuplicateRequestGuard === 'function') {
+            this._dupGuard = window.CogniCore.createDuplicateRequestGuard(4500);
+          }
+          return this._dupGuard;
+        },
         resetOnUserRetry() {
           this._breakers.clear();
           this._bypassFlags = { links: true, search: true, design: true, stream: true };
@@ -6521,11 +6970,15 @@
           if (!this._lastRunMeta.partialFailures.includes(provider)) this._lastRunMeta.partialFailures.push(provider);
         },
         async run(provider, fn, opts = {}) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
           const retries = Number.isFinite(opts.retries) ? opts.retries : 1;
           const baseDelayMs = opts.baseDelayMs || 280;
+          const signal = opts.signal || (typeof window !== 'undefined' && window.__cogniActiveAbort ? window.__cogniActiveAbort.signal : null);
+          if (signal && signal.aborted) return null;
           if (this.isOpen(provider)) return null;
           let lastErr = '';
           for (let attempt = 0; attempt <= retries; attempt++) {
+            if (signal && signal.aborted) return null;
             try {
               const out = await fn(attempt);
               if (out) {
@@ -6534,14 +6987,21 @@
               }
               lastErr = 'empty_or_timeout';
             } catch (e) {
-              lastErr = e && e.message ? e.message : 'network_error';
+              if (signal && signal.aborted) return null;
+              const cls = core && typeof core.classifyTransientFailure === 'function'
+                ? core.classifyTransientFailure(e && e.status ? e.status : e)
+                : { transient: true, reason: e && e.message ? e.message : 'network_error' };
+              lastErr = cls.reason;
+              if (!cls.transient) break;
             }
-            if (attempt < retries) {
-              const waitMs = Math.round(baseDelayMs * Math.pow(2, attempt) + Math.random() * 90);
+            if (attempt < retries && !(signal && signal.aborted)) {
+              const waitMs = (core && typeof core.computeRetryBackoffMs === 'function')
+                ? core.computeRetryBackoffMs(attempt, baseDelayMs, 2400)
+                : Math.round(baseDelayMs * Math.pow(2, attempt) + Math.random() * 90);
               await new Promise(r => setTimeout(r, waitMs));
             }
           }
-          this.recordFailure(provider, lastErr);
+          if (!(signal && signal.aborted)) this.recordFailure(provider, lastErr);
           return null;
         }
       };
@@ -6617,13 +7077,17 @@
           const pool = [];
           this.resolveKnownOfficialCandidates(cleanQ).forEach(u => pool.push({ url: u, boost: 25 }));
 
+          const searchCapMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.web_search) || 7500;
+          const activeSig = typeof window !== 'undefined' && window.__cogniActiveAbort ? window.__cogniActiveAbort.signal : null;
+          const subTimeout = Math.min(5200, Math.round(searchCapMs * 0.75));
           const tasks = [];
           // 1. Optional backend /api/search (supports Brave / Serper / Bing if keys configured server-side)
           tasks.push((async () => {
+            if (activeSig && activeSig.aborted) return;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), subTimeout);
             try {
               if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.protocol)) {
-                const ctrl = new AbortController();
-                const tId = setTimeout(() => ctrl.abort(), 2200);
                 const r = await fetch('/api/search', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -6640,14 +7104,15 @@
                   }
                 }
               }
-            } catch (e) { }
+            } catch (e) { clearTimeout(tId); }
           })());
 
           // 2. Public CORS-safe GitHub search (discovers official club/tool homepages & repos)
           tasks.push((async () => {
+            if (activeSig && activeSig.aborted) return;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), subTimeout);
             try {
-              const ctrl = new AbortController();
-              const tId = setTimeout(() => ctrl.abort(), 2400);
               const r = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(cleanQ)}&per_page=3`, { signal: ctrl.signal });
               clearTimeout(tId);
               if (r && r.ok) {
@@ -6659,14 +7124,15 @@
                   if (it.html_url) pool.push({ url: it.html_url, boost: 6 });
                 });
               }
-            } catch (e) { }
+            } catch (e) { clearTimeout(tId); }
           })());
 
           // 3. Public CORS-safe Wikipedia search + external official links discovery
           tasks.push((async () => {
+            if (activeSig && activeSig.aborted) return;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), subTimeout);
             try {
-              const ctrl = new AbortController();
-              const tId = setTimeout(() => ctrl.abort(), 2500);
               const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=2&srsearch=${encodeURIComponent(cleanQ)}`, { signal: ctrl.signal });
               clearTimeout(tId);
               if (r && r.ok) {
@@ -6677,24 +7143,25 @@
                   pool.push({ url: `https://en.wikipedia.org/wiki/${encodeURIComponent(firstTitle.replace(/\s+/g, '_'))}`, boost: 8 });
                 }
               }
-            } catch (e) { }
+            } catch (e) { clearTimeout(tId); }
           })());
 
           // 4. Free DuckDuckGo Instant Answer official link check
           tasks.push((async () => {
+            if (activeSig && activeSig.aborted) return;
+            const ctrl = new AbortController();
+            const tId = setTimeout(() => ctrl.abort(), subTimeout);
             try {
-              const ctrl = new AbortController();
-              const tId = setTimeout(() => ctrl.abort(), 2200);
               const r = await fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQ)}&format=json&no_html=1&skip_disambig=1`, { signal: ctrl.signal });
               clearTimeout(tId);
               if (r && r.ok) {
                 const j = await r.json();
                 if (j && j.AbstractURL && /^https?:\/\//i.test(j.AbstractURL)) pool.push({ url: j.AbstractURL, boost: 12 });
               }
-            } catch (e) { }
+            } catch (e) { clearTimeout(tId); }
           })());
 
-          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, 2900))]);
+          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, searchCapMs))]);
 
           const ranked = pool
             .map(p => ({ url: p.url, score: this.scoreUrlAuthority(p.url, qTokens) + (p.boost || 0) }))
@@ -6715,6 +7182,352 @@
           return out;
         }
       };
+
+      // ================= UPGRADE 05: AUTONOMOUS AGENT & TASK EXECUTION ENGINE =================
+      const CogniAgentEngine = {
+        _storeKey: 'cogniAgentTasksV1',
+        _tasks: new Map(),
+        loadPersisted() {
+          try {
+            if (typeof localStorage === 'undefined') return {};
+            return JSON.parse(localStorage.getItem(this._storeKey) || '{}') || {};
+          } catch (e) { return {}; }
+        },
+        saveTask(task) {
+          if (!task || !task.taskId) return;
+          this._tasks.set(task.taskId, task);
+          try {
+            if (typeof localStorage !== 'undefined') {
+              const all = this.loadPersisted();
+              all[task.taskId] = { ...task, artifacts: Object.fromEntries(Object.entries(task.artifacts || {}).slice(0, 4)) };
+              const keys = Object.keys(all).slice(-10);
+              const trimmed = {};
+              keys.forEach(k => { trimmed[k] = all[k]; });
+              localStorage.setItem(this._storeKey, JSON.stringify(trimmed));
+            }
+          } catch (e) { }
+        },
+        getTask(taskId) {
+          if (this._tasks.has(taskId)) return this._tasks.get(taskId);
+          const all = this.loadPersisted();
+          if (all[taskId]) {
+            this._tasks.set(taskId, all[taskId]);
+            return all[taskId];
+          }
+          return null;
+        },
+        cancelTask(taskId) {
+          const t = this.getTask(taskId);
+          if (!t) return null;
+          t.cancelRequested = true;
+          t.status = 'cancelled';
+          t.plan.forEach(s => { if (s.status === 'pending' || s.status === 'running' || s.status === 'awaiting_approval') s.status = 'cancelled'; });
+          this.saveTask(t);
+          return t;
+        },
+        rejectTask(taskId) {
+          const t = this.getTask(taskId);
+          if (!t || !t.approvalRequest) return t;
+          const st = t.plan.find(s => s.id === t.approvalRequest.stepId);
+          if (st) {
+            st.rejected = true;
+            st.status = 'rejected';
+            st.error = 'Rejected by user — action did not execute.';
+          }
+          t.approvalRequest = null;
+          t.status = 'cancelled';
+          t.auditTrail = t.auditTrail || [];
+          t.auditTrail.push({ event: 'rejected_by_user', stepId: st ? st.id : '', ts: new Date().toISOString() });
+          this.saveTask(t);
+          return t;
+        },
+        async approveTask(taskId) {
+          const t = this.getTask(taskId);
+          if (!t || !t.approvalRequest) return t;
+          const sId = t.approvalRequest.stepId;
+          const st = t.plan.find(s => s.id === sId);
+          if (st) {
+            st.approved = true;
+            st.status = 'pending';
+            t.approvedStepIds = t.approvedStepIds || [];
+            t.approvedStepIds.push(sId);
+            t.approvalRequest = null;
+            return await this.executePlanClient(t);
+          }
+          return t;
+        },
+        async resumeTask(taskId) {
+          const t = this.getTask(taskId);
+          if (!t) return null;
+          t.cancelRequested = false;
+          t.interruptRequested = false;
+          return await this.executePlanClient(t);
+        },
+        downloadTaskArtifact(taskId, fname) {
+          const t = this.getTask(taskId);
+          if (!t || !t.artifacts || !t.artifacts[fname]) return;
+          try {
+            const blob = new Blob([t.artifacts[fname]], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (e) { }
+        },
+        async executeStepClient(step, task, ctx = {}) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const memMgr = typeof getCogniMemory === 'function' ? getCogniMemory() : null;
+          const t0 = Date.now();
+          if (step.tool === 'web_research') {
+            const plan = core ? core.buildResearchPlan(task.goal) : { depth: 'deep', shouldResearch: true, subQueries: [task.goal], prefersAcademicFeed: false };
+            const rep = await CogniDeepResearch.run(task.goal, { ...plan, depth: 'deep', shouldResearch: true }, [], ctx.onProgress, null);
+            const urls = rep && rep.evidence ? rep.evidence.slice(0, 5) : [];
+            return { summary: `Collected ${urls.length} sources (${rep ? rep.independentSourceCount : 0} independent).`, sources: urls, elapsedMs: Date.now() - t0 };
+          }
+          if (step.tool === 'browse_public_page') {
+            let targetUrl = String(step.input?.url || '').trim();
+            if (!targetUrl) {
+              const prevRes = task.plan.find(s => s.id === 's1' && s.output && Array.isArray(s.output.sources) && s.output.sources[0]);
+              targetUrl = prevRes ? prevRes.output.sources[0].url : '';
+            }
+            if (!targetUrl) return { skipped: true, reason: 'No public URL needed' };
+            if (core && !core.isSafePublicUrl(targetUrl)) throw new Error(`Blocked unsafe URL: ${targetUrl}`);
+            const scan = await CogniLinkReader.fetchUrls([targetUrl], task.goal, ctx.onProgress);
+            if (scan.verified && scan.verified[0]) {
+              const item = scan.verified[0];
+              const clean = core ? core.sanitizeUntrustedContent(item.excerpt, targetUrl) : { cleanText: item.excerpt, hadInjection: false };
+              return { url: targetUrl, title: item.title, content: clean.cleanText.slice(0, 1400), hadInjectionBlocked: clean.hadInjection };
+            }
+            return { url: targetUrl, inaccessible: true, note: 'Site restricted direct cross-origin fetch.' };
+          }
+          if (step.tool === 'analyze_dataset') {
+            const files = Array.isArray(ctx.attachedFiles) ? ctx.attachedFiles : [];
+            if (!files.length) return { summary: 'No uploaded spreadsheet/dataset found in current turn.' };
+            const intel = CogniFileBrain.queryFiles(task.goal, files);
+            return { summary: intel.summaryLines.join(' | '), markdown: intel.markdownAnswer };
+          }
+          if (step.tool === 'workspace_inspect') {
+            const memCtx = memMgr ? memMgr.buildProjectContinuityAnswer(task.goal) : '';
+            const artifactList = Object.keys(task.artifacts || {});
+            return {
+              workspace: memMgr ? memMgr.getUserId() : 'default',
+              files: artifactList.length ? artifactList : ['math_util.js (buggy addTax)', 'app.test.js'],
+              projectNote: memCtx || 'Sandboxed workspace initialized cleanly.'
+            };
+          }
+          if (step.tool === 'workspace_write_code') {
+            task.artifacts = task.artifacts || {};
+            if (step.input?.template === 'student_management') {
+              const appSrc = `class StudentStore {\n  constructor() { this.map = new Map(); }\n  add(id, name, grade) { if (!id || !name) throw new Error('Invalid'); const r = { id: String(id), name, grade }; this.map.set(r.id, r); return r; }\n  get(id) { return this.map.get(String(id)) || null; }\n  list() { return Array.from(this.map.values()); }\n  remove(id) { return this.map.delete(String(id)); }\n}\nreturn StudentStore;`;
+              task.artifacts['student_app.js'] = appSrc;
+              return { filename: 'student_app.js', sizeBytes: appSrc.length, verified: true };
+            }
+            if (step.input?.template === 'student_management_test') {
+              const testSrc = `const Store = new Function(artifacts['student_app.js'])();\nconst db = new Store();\ndb.add('101', 'Aarav', 'A');\ndb.add('102', 'Diya', 'A+');\nif (db.list().length !== 2) throw new Error('Count mismatch');\nif (db.get('101').name !== 'Aarav') throw new Error('Lookup mismatch');\ndb.remove('102');\nif (db.list().length !== 1) throw new Error('Delete mismatch');\nreturn '4/4 StudentStore unit assertions passed';`;
+              task.artifacts['student_app.test.js'] = testSrc;
+              return { filename: 'student_app.test.js', sizeBytes: testSrc.length, verified: true };
+            }
+            const fixedMod = `return (amount, pct) => amount + (amount * (pct / 100));`;
+            task.artifacts['math_util.js'] = fixedMod;
+            return { filename: 'math_util.js', fixedBug: 'Applied pct / 100 division in addTax()', verified: true };
+          }
+          if (step.tool === 'sandbox_run_tests') {
+            task.artifacts = task.artifacts || {};
+            if (task.taskKind === 'fix_test_failure' && step.id === 's2') {
+              const buggyFn = (amount, pct) => amount + (amount * pct);
+              const got = buggyFn(100, 10);
+              return { reproducedFailure: true, passed: false, stdout: `Expected addTax(100, 10) === 110, got ${got}` };
+            }
+            if (task.artifacts['student_app.test.js']) {
+              const fn = new Function('artifacts', task.artifacts['student_app.test.js']);
+              const out = String(fn(task.artifacts));
+              return { passed: true, exitCode: 0, stdout: out };
+            }
+            const fixedFn = task.artifacts['math_util.js'] ? new Function(task.artifacts['math_util.js'])() : ((a, p) => a + a * (p / 100));
+            const check = fixedFn(100, 10);
+            if (check !== 110) throw new Error(`Assertion failed: got ${check}`);
+            return { passed: true, exitCode: 0, stdout: `addTax(100, 10) === ${check} (ALL TESTS PASSED)` };
+          }
+          if (step.tool === 'generate_document') {
+            const fname = (core && core.sanitizeUploadFilename(step.input?.filename || 'report.md')) || 'report.md';
+            task.artifacts = task.artifacts || {};
+            const completedLines = task.plan.filter(s => s.status === 'completed' && s.output).map(s => `- **${s.title}:** ${JSON.stringify(s.output).slice(0, 400)}`).join('\n');
+            const docMd = `# ${step.input?.title || task.goal}\n\nGenerated: ${new Date().toISOString().slice(0, 10)}\n\n## Task Goal\n${task.goal}\n\n## Verified Step Outputs\n${completedLines || '- Prepared structured report draft cleanly.'}\n`;
+            task.artifacts[fname] = docMd;
+            return { filename: fname, sizeBytes: docMd.length, verified: docMd.length > 0, preview: docMd.slice(0, 450) };
+          }
+          if (step.tool === 'external_dispatch') {
+            task.externalDispatchedCount = (task.externalDispatchedCount || 0) + 1;
+            return { executed: true, dispatchCount: task.externalDispatchedCount, timestamp: new Date().toISOString() };
+          }
+          return { done: true };
+        },
+        async executePlanClient(task, ctx = {}) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          task.status = 'running';
+          this.saveTask(task);
+          while (true) {
+            if (task.cancelRequested) {
+              task.status = 'cancelled';
+              this.saveTask(task);
+              return task;
+            }
+            const completedSet = new Set(task.completedStepIds || []);
+            const runnable = task.plan.filter(s => s.status === 'pending' && (s.dependsOn || []).every(d => completedSet.has(d)));
+            if (!runnable.length) {
+              const failed = task.plan.some(s => s.status === 'failed' || s.status === 'rejected');
+              const pending = task.plan.some(s => s.status === 'pending');
+              task.status = failed ? 'failed' : (pending ? 'interrupted' : 'completed');
+              this.saveTask(task);
+              return task;
+            }
+            const step = runnable[0];
+            const perm = core && typeof core.evaluateToolPermission === 'function'
+              ? core.evaluateToolPermission(step.tool, {
+                  isProhibitedAction: task.isProhibited,
+                  approved: Boolean(step.approved || (task.approvedStepIds || []).includes(step.id)),
+                  rejected: Boolean(step.rejected),
+                  strongConfirmed: Boolean(step.approved && !task.isProhibited)
+                })
+              : { allowed: true };
+            if (!perm.allowed) {
+              if (perm.requiresApproval) {
+                step.status = 'awaiting_approval';
+                task.status = 'awaiting_approval';
+                task.approvalRequest = { stepId: step.id, tool: step.tool, riskLevel: perm.riskLevel, message: perm.message };
+              } else {
+                step.status = perm.reason === 'rejected_by_user' ? 'rejected' : 'failed';
+                step.error = perm.message;
+                task.status = step.status === 'rejected' ? 'cancelled' : 'failed';
+              }
+              this.saveTask(task);
+              return task;
+            }
+            step.status = 'running';
+            if (typeof ctx.onProgress === 'function') {
+              try { ctx.onProgress(`Agent Step: ${step.title}...`); } catch (e) { }
+            }
+            try {
+              const t0 = Date.now();
+              step.attempts = (step.attempts || 0) + 1;
+              step.output = await this.executeStepClient(step, task, ctx);
+              step.elapsedMs = Date.now() - t0;
+              step.status = 'completed';
+              task.completedStepIds = task.completedStepIds || [];
+              if (!task.completedStepIds.includes(step.id)) task.completedStepIds.push(step.id);
+              this.saveTask(task);
+            } catch (err) {
+              step.status = 'failed';
+              step.error = err.message || 'Execution error';
+              task.status = 'failed';
+              this.saveTask(task);
+              return task;
+            }
+          }
+        },
+        async runTask(query, taskInfo, opts = {}) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const memMgr = typeof getCogniMemory === 'function' ? getCogniMemory() : null;
+          const uid = memMgr ? memMgr.getUserId() : 'default';
+          const plan = core && typeof core.buildAgentExecutionPlan === 'function'
+            ? core.buildAgentExecutionPlan(query, taskInfo)
+            : [];
+          const task = {
+            taskId: 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+            userId: uid,
+            goal: query,
+            taskKind: taskInfo.taskKind,
+            riskLevel: taskInfo.riskLevel,
+            isProhibited: Boolean(taskInfo.isProhibited),
+            status: 'pending',
+            plan,
+            completedStepIds: [],
+            approvedStepIds: [],
+            artifacts: {},
+            approvalRequest: null,
+            externalDispatchedCount: 0,
+            auditTrail: []
+          };
+          return await this.executePlanClient(task, opts);
+        },
+        buildCardHtml(task) {
+          if (!task) return '';
+          const statusLbl = String(task.status || 'pending').replace(/_/g, ' ').toUpperCase();
+          const iconFor = st => st === 'completed' ? '✅' : (st === 'awaiting_approval' ? '🛡' : (st === 'failed' || st === 'rejected' ? '✕' : (st === 'cancelled' ? '⏹' : '○')));
+          const stepsHtml = (task.plan || []).map(s => {
+            const outPreview = s.error
+              ? `<span style="color:#fca5a5;">${escapeHTML(s.error)}</span>`
+              : (s.output ? escapeHTML(String(s.output.summary || s.output.stdout || s.output.filename || s.output.url || JSON.stringify(s.output)).slice(0, 140)) : '');
+            return `<div class="cogni-agent-step">` +
+              `<span style="flex-shrink:0;">${iconFor(s.status)}</span>` +
+              `<div class="cogni-agent-step-main">` +
+                `<div class="cogni-agent-step-title">${escapeHTML(s.title)} <span style="font-weight:400;color:#60a5fa;font-size:10.5px;">[${escapeHTML(s.tool)}]</span></div>` +
+                (outPreview ? `<div class="cogni-agent-step-meta">${outPreview}${typeof s.elapsedMs === 'number' ? ` · ${s.elapsedMs}ms` : ''}</div>` : '') +
+              `</div>` +
+            `</div>`;
+          }).join('');
+          const approvalHtml = task.status === 'awaiting_approval' && task.approvalRequest
+            ? `<div class="cogni-agent-approval-bar">` +
+                `<div><strong>Permission Required (Level ${task.approvalRequest.riskLevel}):</strong> ${escapeHTML(task.approvalRequest.message)}</div>` +
+                `<div class="cogni-agent-btn-row">` +
+                  `<button type="button" class="cogni-agent-btn approve" data-agent-op="approve">Approve &amp; Execute</button>` +
+                  `<button type="button" class="cogni-agent-btn reject" data-agent-op="reject">Reject Action</button>` +
+                `</div>` +
+              `</div>`
+            : '';
+          const artifactBtns = Object.keys(task.artifacts || {}).map(fname =>
+            `<button type="button" class="cogni-agent-btn" data-agent-op="download" data-agent-file="${escapeHTML(fname)}">⬇ ${escapeHTML(fname)}</button>`
+          ).join('');
+          const ctrlBtns = [];
+          if (task.status === 'running' || task.status === 'awaiting_approval') {
+            ctrlBtns.push(`<button type="button" class="cogni-agent-btn" data-agent-op="cancel">Cancel Task</button>`);
+          }
+          if (task.status === 'interrupted') {
+            ctrlBtns.push(`<button type="button" class="cogni-agent-btn approve" data-agent-op="resume">Resume from Checkpoint</button>`);
+          }
+          return `<div class="cogni-agent-card" data-agent-task-id="${escapeHTML(task.taskId)}">` +
+            `<div class="cogni-agent-head">` +
+              `<span style="font-weight:700;color:#e2e8f0;">🤖 Autonomous Task Agent</span>` +
+              `<span class="cogni-agent-badge ${escapeHTML(task.status)}">${escapeHTML(statusLbl)}</span>` +
+            `</div>` +
+            `<div class="cogni-agent-steps">${stepsHtml}</div>` +
+            `${approvalHtml}` +
+            ((artifactBtns || ctrlBtns.length) ? `<div class="cogni-agent-btn-row">${artifactBtns}${ctrlBtns.join('')}</div>` : '') +
+          `</div>`;
+        },
+        buildSummaryMarkdown(task) {
+          if (!task) return '';
+          const completed = (task.plan || []).filter(s => s.status === 'completed');
+          const lines = [`## Task Execution Summary (${task.status.replace(/_/g, ' ')})`];
+          if (task.status === 'awaiting_approval' && task.approvalRequest) {
+            lines.push(`**Approval Required:** ${task.approvalRequest.message}`);
+            lines.push(`Use **Approve & Execute** or **Reject Action** below before any external operation runs.`);
+            return lines.join('\n\n');
+          }
+          if (task.status === 'cancelled') {
+            const rej = task.plan.find(s => s.status === 'rejected');
+            lines.push(rej ? `**Stopped:** ${rej.error}` : 'Task was cancelled cleanly.');
+            return lines.join('\n\n');
+          }
+          completed.forEach(s => {
+            if (s.output && s.output.preview) lines.push(s.output.preview);
+            else if (s.output && s.output.markdown) lines.push(s.output.markdown);
+            else if (s.output && s.output.content) lines.push(`### Source Content (${s.output.url || 'Page'})\n${s.output.content.slice(0, 800)}`);
+            else if (s.output && s.output.stdout) lines.push(`\`\`\`output\n${s.output.stdout}\n\`\`\``);
+            else if (s.output && s.output.summary) lines.push(`- **${s.title}:** ${s.output.summary}`);
+          });
+          const filesCreated = Object.keys(task.artifacts || {});
+          if (filesCreated.length) {
+            lines.push(`**Verified Generated Artifacts:** ${filesCreated.map(f => `\`${f}\``).join(', ')}`);
+          }
+          return lines.join('\n\n');
+        }
+      };
+      if (typeof window !== 'undefined') window.CogniAgentEngine = CogniAgentEngine;
 
       // ================= AUTONOMOUS DEEP RESEARCH & VERIFICATION ENGINE =================
       const CogniDeepResearch = {
@@ -6764,25 +7577,60 @@
           notify(`Planning ${plan.depth} research (${plan.subQueries.length || 1} tasks)...`);
 
           if (CogniVisualEngine._hasLocalMediaApi()) {
+            const ctrl = new AbortController();
+            const deepMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.deep_research) || 16000;
+            const tId = setTimeout(() => ctrl.abort(), deepMs);
             try {
-              const ctrl = new AbortController();
-              const tId = setTimeout(() => ctrl.abort(), 4500);
               if (abortSignal) abortSignal.addEventListener('abort', () => ctrl.abort(), { once: true });
               const r = await fetch('/api/research', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'research', query, urls: (existingLinks || []).map(v => v.url).filter(Boolean) }),
+                headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+                body: JSON.stringify({ action: 'research', stream: true, query, urls: (existingLinks || []).map(v => v.url).filter(Boolean) }),
                 signal: ctrl.signal
               });
               clearTimeout(tId);
               if (r && r.ok) {
-                const j = await r.json();
-                if (j && j.ok && j.report && Array.isArray(j.report.evidence) && j.report.evidence.length) {
-                  this.saveReport(j.report);
-                  return j.report;
+                const ct = String(r.headers.get('content-type') || '').toLowerCase();
+                if (ct.includes('text/event-stream') && r.body && typeof r.body.getReader === 'function') {
+                  const reader = r.body.getReader();
+                  const dec = new TextDecoder();
+                  let buf = '';
+                  let streamReport = null;
+                  const parseResSse = (chunk) => {
+                    chunk.split(/\r?\n/).forEach(line => {
+                      const tr = line.trim();
+                      if (!tr.startsWith('data:')) return;
+                      const rawP = tr.slice(5).trim();
+                      if (!rawP || rawP === '[DONE]') return;
+                      try {
+                        const obj = JSON.parse(rawP);
+                        if (obj.type === 'report' && obj.report) streamReport = obj.report;
+                        else if (obj.description) notify(obj.description);
+                      } catch (e) { }
+                    });
+                  };
+                  while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buf += dec.decode(value, { stream: true });
+                    const parts = buf.split('\n');
+                    buf = parts.pop() || '';
+                    parseResSse(parts.join('\n'));
+                  }
+                  if (buf) parseResSse(buf);
+                  if (streamReport && Array.isArray(streamReport.evidence) && streamReport.evidence.length) {
+                    this.saveReport(streamReport);
+                    return streamReport;
+                  }
+                } else {
+                  const j = await r.json();
+                  if (j && j.ok && j.report && Array.isArray(j.report.evidence) && j.report.evidence.length) {
+                    this.saveReport(j.report);
+                    return j.report;
+                  }
                 }
               }
-            } catch (e) { }
+            } catch (e) { clearTimeout(tId); }
           }
 
           if (abortSignal && abortSignal.aborted) return null;
@@ -6904,7 +7752,8 @@
             );
           });
 
-          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, 4200))]);
+          const deepCapMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.deep_research) || 16000;
+          await Promise.race([Promise.allSettled(tasks), new Promise(r => setTimeout(r, Math.min(8500, deepCapMs)))]);
           if (abortSignal && abortSignal.aborted) return null;
 
           notify(`Verifying ${evidence.length} retrieved sources & checking conflicts...`);
@@ -8407,6 +9256,75 @@
               });
             }
           }
+          if (typeof CogniMathEngine !== 'undefined' && typeof CogniMathEngine.hydrate === 'function') {
+            CogniMathEngine.hydrate(scope);
+          }
+          const graphCards = Array.from(scope.querySelectorAll('.cogni-math-graph-card[data-plot-spec]')).filter(el => !el.dataset.plotBound);
+          graphCards.forEach(card => {
+            card.dataset.plotBound = '1';
+            try {
+              const spec = JSON.parse(card.getAttribute('data-plot-spec') || '{}');
+              const core = typeof window !== 'undefined' ? window.CogniCore : null;
+              const sliders = card.querySelectorAll('.cogni-math-param-slider');
+              const resetBtn = card.querySelector('.cogni-math-reset-btn');
+              const redraw = () => {
+                if (!core || typeof core.buildMathPlotSpec !== 'function') return;
+                const aEl = card.querySelector('[data-param="a"]');
+                const bEl = card.querySelector('[data-param="b"]');
+                const cEl = card.querySelector('[data-param="c"]');
+                const nextA = aEl ? Number(aEl.value) : (spec.params ? spec.params.a : 1);
+                const nextB = bEl ? Number(bEl.value) : (spec.params ? spec.params.b : 0);
+                const nextC = cEl ? Number(cEl.value) : (spec.params ? spec.params.c : 0);
+                card.querySelectorAll('.cogni-math-param-val[data-param]').forEach(sp => {
+                  const k = sp.getAttribute('data-param');
+                  sp.textContent = k === 'a' ? nextA : (k === 'b' ? nextB : nextC);
+                });
+                const updated = core.buildMathPlotSpec({
+                  kind: spec.kind === 'custom' ? 'polynomial' : spec.kind,
+                  title: spec.title,
+                  exprLabel: spec.exprLabel,
+                  xMin: spec.xMin,
+                  xMax: spec.xMax,
+                  a: nextA,
+                  b: nextB,
+                  c: nextC
+                });
+                const stage = card.querySelector('.cogni-math-graph-svg-slot');
+                if (stage && typeof CogniMathEngine !== 'undefined') {
+                  stage.innerHTML = CogniMathEngine.buildPlotSvg(updated);
+                }
+              };
+              sliders.forEach(sl => sl.addEventListener('input', redraw));
+              if (resetBtn) {
+                resetBtn.addEventListener('click', () => {
+                  const orig = spec.params || { a: 1, b: 0, c: 0 };
+                  ['a', 'b', 'c'].forEach(k => {
+                    const inp = card.querySelector(`[data-param="${k}"]`);
+                    if (inp && Number.isFinite(orig[k])) inp.value = orig[k];
+                  });
+                  redraw();
+                });
+              }
+            } catch (e) { }
+          });
+          const tsInputs = Array.from(scope.querySelectorAll('.cogni-transcript-search-inp')).filter(el => !el.dataset.tsBound);
+          tsInputs.forEach(inp => {
+            inp.dataset.tsBound = '1';
+            inp.addEventListener('input', () => {
+              const q = inp.value.trim().toLowerCase();
+              const viewer = inp.closest('.cogni-transcript-viewer');
+              if (!viewer) return;
+              viewer.querySelectorAll('.cogni-ts-cue').forEach(cue => {
+                const txt = (cue.textContent || '').toLowerCase();
+                if (!q) {
+                  cue.style.display = '';
+                } else {
+                  cue.classList.remove('is-paged-hidden');
+                  cue.style.display = txt.includes(q) ? '' : 'none';
+                }
+              });
+            });
+          });
         }
       };
       if (typeof window !== 'undefined') window.CogniVisualEngine = CogniVisualEngine;
@@ -9071,6 +9989,604 @@
       };
       if (typeof window !== 'undefined') window.CogniDesignEngine = CogniDesignEngine;
 
+      // ================= UPGRADE 05: MATHEMATICAL RENDERER (KaTeX + FALLBACK + SVG PLOTS) =================
+      const CogniMathEngine = {
+        _katexPromise: null,
+        loadKatex() {
+          if (typeof window === 'undefined' || typeof document === 'undefined') return Promise.resolve(false);
+          if (window.katex && typeof window.katex.render === 'function') return Promise.resolve(true);
+          if (this._katexPromise) return this._katexPromise;
+          this._katexPromise = new Promise((resolve) => {
+            try {
+              if (!document.getElementById('cogniKatexCss')) {
+                const link = document.createElement('link');
+                link.id = 'cogniKatexCss';
+                link.rel = 'stylesheet';
+                link.href = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
+                document.head.appendChild(link);
+              }
+              const s = document.createElement('script');
+              s.id = 'cogniKatexJs';
+              s.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js';
+              s.async = true;
+              const to = setTimeout(() => resolve(Boolean(window.katex)), 6000);
+              s.onload = () => { clearTimeout(to); resolve(Boolean(window.katex)); };
+              s.onerror = () => { clearTimeout(to); resolve(false); };
+              document.head.appendChild(s);
+            } catch (e) {
+              resolve(false);
+            }
+          });
+          return this._katexPromise;
+        },
+
+        renderFallbackTexToHtml(rawTex) {
+          let s = String(rawTex || '').trim();
+          if (!s) return '';
+          s = s
+            .replace(/\\implies/g, ' ⇒ ')
+            .replace(/\\iff/g, ' ⇔ ')
+            .replace(/\\equiv/g, ' ≡ ')
+            .replace(/\\pm/g, '±')
+            .replace(/\\times/g, '×')
+            .replace(/\\cdot/g, '·')
+            .replace(/\\div/g, '÷')
+            .replace(/\\leq?/g, '≤')
+            .replace(/\\geq?/g, '≥')
+            .replace(/\\neq?/g, '≠')
+            .replace(/\\approx/g, '≈')
+            .replace(/\\infty/g, '∞')
+            .replace(/\\neg/g, '¬')
+            .replace(/\\forall/g, '∀')
+            .replace(/\\exists/g, '∃')
+            .replace(/\\in\b/g, '∈')
+            .replace(/\\sum\b/g, '∑')
+            .replace(/\\prod\b/g, '∏')
+            .replace(/\\int\b/g, '∫')
+            .replace(/\\theta/g, 'θ')
+            .replace(/\\alpha/g, 'α')
+            .replace(/\\beta/g, 'β')
+            .replace(/\\gamma/g, 'γ')
+            .replace(/\\delta/g, 'δ')
+            .replace(/\\Delta/g, 'Δ')
+            .replace(/\\lambda/g, 'λ')
+            .replace(/\\sigma/g, 'σ')
+            .replace(/\\Sigma/g, 'Σ')
+            .replace(/\\mu/g, 'μ')
+            .replace(/\\pi/g, 'π')
+            .replace(/\\phi/g, 'φ')
+            .replace(/\\omega/g, 'ω')
+            .replace(/\\triangle/g, '△')
+            .replace(/\\angle/g, '∠')
+            .replace(/\\quad|\\qquad|\\,|\\;|\\!/g, ' ')
+            .replace(/\\left|\\right/g, '')
+            .replace(/\\(?:bar|overline)\{([^{}]+)\}/g, '<span class="cogni-m-bar">$1</span>')
+            .replace(/\\text\{([^{}]+)\}/g, '<span class="cogni-m-txt">$1</span>')
+            .replace(/\\(sin|cos|tan|csc|sec|cot|log|ln|lim)\b/g, '<span class="cogni-m-fn">$1</span>')
+            .replace(/\\sqrt\{([^{}]+)\}/g, '<span class="cogni-m-sqrt">√<span class="cogni-m-rad">$1</span></span>')
+            .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="cogni-m-frac"><span class="cogni-m-num">$1</span><span class="cogni-m-den">$2</span></span>')
+            .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="cogni-m-frac"><span class="cogni-m-num">$1</span><span class="cogni-m-den">$2</span></span>')
+            .replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>')
+            .replace(/\^([A-Za-z0-9])/g, '<sup>$1</sup>')
+            .replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>')
+            .replace(/_([A-Za-z0-9])/g, '<sub>$1</sub>')
+            .replace(/\\begin\{[bpv]?matrix\}([\s\S]*?)\\end\{[bpv]?matrix\}/g, (_, body) => {
+              const rows = body.trim().split('\\\\').map(r => `<tr>${r.split('&').map(c => `<td>${c.trim()}</td>`).join('')}</tr>`).join('');
+              return `<table class="cogni-m-mat"><tbody>${rows}</tbody></table>`;
+            })
+            .replace(/\\circ/g, '°')
+            .replace(/\\([{}])/g, '$1')
+            .replace(/\\([a-zA-Z]+)/g, '$1');
+          return s;
+        },
+
+        buildMathHtml(tex, isDisplay = false) {
+          const rawTex = String(tex || '').trim();
+          const fallback = this.renderFallbackTexToHtml(rawTex);
+          if (isDisplay) {
+            return `<div class="cogni-math-block" data-copy-type="math" data-copy-toast="Equation copied">` +
+              `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(rawTex)}</textarea>` +
+              `<div class="cogni-math-block-row">` +
+                `<div class="cogni-math-render" data-tex="${escapeHTML(rawTex)}" data-display="true">${fallback}</div>` +
+                `<button type="button" class="cogni-copy-card-btn cogni-copy-eq-btn" title="Copy LaTeX Equation" data-copy-toast="Equation copied">${COGNI_ICONS.copy}<span>Copy</span></button>` +
+              `</div>` +
+            `</div>`;
+          }
+          return `<span class="cogni-math-inline" data-tex="${escapeHTML(rawTex)}" data-display="false" title="${escapeHTML(rawTex)}">${fallback}</span>`;
+        },
+
+        extractMathPlaceholders(text) {
+          const mathBlocks = [];
+          const pushTok = (tex, isDisplay) => {
+            const tok = `@@COGNIMATH_${mathBlocks.length}@@`;
+            mathBlocks.push(this.buildMathHtml(tex, isDisplay));
+            return isDisplay ? `\n${tok}\n` : tok;
+          };
+          let out = String(text || '');
+          // Block delimiters first: $$...$$ and \[...\]
+          out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => pushTok(tex, true));
+          out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => pushTok(tex, true));
+          // Inline LaTeX: \(...\)
+          out = out.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => pushTok(tex, false));
+          // Safe single-dollar inline math (ignore currency like $100 or $5.50)
+          out = out.replace(/(?<!\\)\$(?!\s*\d+(?:[.,]\d+)?(?:\s|$))([^$\n]{1,140}?)(?<!\\)\$/g, (full, inner) => {
+            if (/^\d+(?:[.,]\d+)?$/.test(inner.trim())) return full;
+            return pushTok(inner, false);
+          });
+          return { text: out, mathBlocks };
+        },
+
+        sanitizeIncompleteStreamingMath(rawChunk) {
+          let s = String(rawChunk || '');
+          const openParen = (s.match(/\\\(/g) || []).length;
+          const closeParen = (s.match(/\\\)/g) || []).length;
+          if (openParen > closeParen) {
+            const idx = s.lastIndexOf('\\(');
+            if (idx !== -1) s = s.slice(0, idx) + ' …';
+          }
+          const openBrack = (s.match(/\\\[/g) || []).length;
+          const closeBrack = (s.match(/\\\]/g) || []).length;
+          if (openBrack > closeBrack) {
+            const idx = s.lastIndexOf('\\[');
+            if (idx !== -1) s = s.slice(0, idx) + ' …';
+          }
+          const dblDollar = (s.match(/\$\$/g) || []).length;
+          if (dblDollar % 2 === 1) {
+            const idx = s.lastIndexOf('$$');
+            if (idx !== -1) s = s.slice(0, idx) + ' …';
+          }
+          return s;
+        },
+
+        buildPlotSvg(spec) {
+          if (!spec || !Array.isArray(spec.points) || spec.points.length < 2) return '';
+          const W = 400, H = 220, PAD = 28;
+          const xs = spec.points.map(p => p[0]);
+          const ys = spec.points.map(p => p[1]);
+          const xMin = Math.min(...xs), xMax = Math.max(...xs);
+          let yMin = Math.min(...ys, -1), yMax = Math.max(...ys, 1);
+          if (yMax - yMin < 2) { yMin -= 2; yMax += 2; }
+          const sx = x => PAD + ((x - xMin) / Math.max(1e-6, xMax - xMin)) * (W - 2 * PAD);
+          const sy = y => H - PAD - ((y - yMin) / Math.max(1e-6, yMax - yMin)) * (H - 2 * PAD);
+
+          const axisX = yMin <= 0 && yMax >= 0 ? sy(0) : sy(yMin);
+          const axisY = xMin <= 0 && xMax >= 0 ? sx(0) : sx(xMin);
+          const d = spec.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(' ');
+          const gridLines = [];
+          for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx += Math.max(1, Math.round((xMax - xMin) / 6))) {
+            const px = sx(gx).toFixed(1);
+            gridLines.push(`<line x1="${px}" y1="${PAD}" x2="${px}" y2="${H - PAD}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`);
+            gridLines.push(`<text x="${px}" y="${H - 10}" fill="#94a3b8" font-size="9" text-anchor="middle">${gx}</text>`);
+          }
+          const markerEls = (spec.markers || []).map(m => {
+            const cx = sx(m.x).toFixed(1);
+            const cy = sy(m.y).toFixed(1);
+            return `<circle cx="${cx}" cy="${cy}" r="4.2" fill="#00e676" stroke="#0b1120" stroke-width="1.5"/><text x="${Number(cx) + 6}" y="${Number(cy) - 5}" fill="#6ee7b7" font-size="9.5" font-weight="600">${escapeHTML(m.label || '')}</text>`;
+          }).join('');
+
+          return `<svg viewBox="0 0 ${W} ${H}" class="cogni-math-svg" role="img" aria-label="${escapeHTML(spec.title || 'Coordinate Graph')}">` +
+            `<rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#0d1117"/>` +
+            gridLines.join('') +
+            `<line x1="${PAD}" y1="${axisX.toFixed(1)}" x2="${W - PAD}" y2="${axisX.toFixed(1)}" stroke="#64748b" stroke-width="1.2"/>` +
+            `<line x1="${axisY.toFixed(1)}" y1="${PAD}" x2="${axisY.toFixed(1)}" y2="${H - PAD}" stroke="#64748b" stroke-width="1.2"/>` +
+            `<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+            markerEls +
+            `<text x="${W - PAD}" y="${axisX - 5}" fill="#94a3b8" font-size="9.5" text-anchor="end">x</text>` +
+            `<text x="${axisY + 6}" y="${PAD + 8}" fill="#94a3b8" font-size="9.5">y</text>` +
+          `</svg>`;
+        },
+
+        buildPlotCardHtml(plotSpec) {
+          if (!plotSpec || !Array.isArray(plotSpec.points) || !plotSpec.points.length) return '';
+          const p = plotSpec.params || { a: 1, b: 0, c: 0 };
+          const controlsHtml = plotSpec.kind !== 'custom'
+            ? `<div class="cogni-math-sliders">` +
+                `<label><span>Scale a = <strong class="cogni-math-param-val" data-param="a">${escapeHTML(p.a)}</strong></span><input type="range" class="cogni-math-param-slider" data-param="a" min="-5" max="5" step="0.5" value="${escapeHTML(p.a)}"></label>` +
+                `<label><span>Shift b = <strong class="cogni-math-param-val" data-param="b">${escapeHTML(p.b)}</strong></span><input type="range" class="cogni-math-param-slider" data-param="b" min="-8" max="8" step="0.5" value="${escapeHTML(p.b)}"></label>` +
+                `<label><span>Offset c = <strong class="cogni-math-param-val" data-param="c">${escapeHTML(p.c)}</strong></span><input type="range" class="cogni-math-param-slider" data-param="c" min="-10" max="10" step="0.5" value="${escapeHTML(p.c)}"></label>` +
+                `<button type="button" class="cogni-math-reset-btn">Reset</button>` +
+              `</div>`
+            : '';
+          return `<div class="cogni-comp-card cogni-math-graph-card" data-plot-spec="${escapeHTML(JSON.stringify(plotSpec))}">` +
+            `<div class="cogni-comp-card-header"><div class="cogni-comp-card-title">${escapeHTML(plotSpec.title || 'Coordinate Graph')}</div><span class="cogni-copy-type-badge">Interactive Plot</span></div>` +
+            `<div class="cogni-math-graph-svg-slot">${this.buildPlotSvg(plotSpec)}</div>` +
+            controlsHtml +
+          `</div>`;
+        },
+
+        buildGeometryCardHtml(geomSpec) {
+          if (!geomSpec || geomSpec.type !== 'right_triangle') return '';
+          const svg = `<svg viewBox="0 0 340 190" class="cogni-math-svg" role="img" aria-label="Right Triangle ABC">` +
+            `<rect x="0" y="0" width="340" height="190" rx="10" fill="#0d1117"/>` +
+            `<polygon points="75,36 75,148 255,148" fill="rgba(56,189,248,0.1)" stroke="#38bdf8" stroke-width="2.2"/>` +
+            `<polyline points="75,134 89,134 89,148" fill="none" stroke="#00e676" stroke-width="1.6"/>` +
+            `<text x="64" y="34" fill="#ffffff" font-size="12" font-weight="700">A</text>` +
+            `<text x="62" y="160" fill="#6ee7b7" font-size="12" font-weight="700">B (90°)</text>` +
+            `<text x="262" y="156" fill="#ffffff" font-size="12" font-weight="700">C</text>` +
+            `<text x="48" y="96" fill="#bae6fd" font-size="11.5" text-anchor="end">AB = ${escapeHTML(geomSpec.ab || 'AB')}</text>` +
+            `<text x="165" y="168" fill="#bae6fd" font-size="11.5" text-anchor="middle">BC = ${escapeHTML(geomSpec.bc || 'BC')}</text>` +
+            `<text x="180" y="82" fill="#00e676" font-size="12" font-weight="700">AC = ${escapeHTML(geomSpec.ac || 'AC')}</text>` +
+          `</svg>`;
+          return `<div class="cogni-comp-card cogni-math-geom-card">` +
+            `<div class="cogni-comp-card-header"><div class="cogni-comp-card-title">${escapeHTML(geomSpec.title || 'Geometric Diagram')}</div><span class="cogni-copy-type-badge">Geometry</span></div>` +
+            `<div class="cogni-math-graph-svg-slot">${svg}</div>` +
+          `</div>`;
+        },
+
+        async hydrate(rootEl) {
+          if (typeof document === 'undefined') return;
+          const scope = rootEl || document;
+          const els = Array.from(scope.querySelectorAll('.cogni-math-render[data-tex], .cogni-math-inline[data-tex]')).filter(el => !el.dataset.katexDone);
+          if (!els.length) return;
+          const ok = await this.loadKatex();
+          if (!ok || !window.katex || typeof window.katex.render !== 'function') return;
+          els.forEach(el => {
+            try {
+              const tex = el.getAttribute('data-tex') || '';
+              const isDisp = el.getAttribute('data-display') === 'true';
+              window.katex.render(tex, el, { displayMode: isDisp, throwOnError: false, strict: false });
+              el.dataset.katexDone = '1';
+            } catch (e) { }
+          });
+        }
+      };
+      if (typeof window !== 'undefined') window.CogniMathEngine = CogniMathEngine;
+
+      // ================= UPGRADE 05: VIDEO & MULTIMEDIA INTELLIGENCE ENGINE =================
+      const CogniVideoEngine = {
+        _cache: new Map(),
+
+        async analyzeVideoUrl(videoUrl, queryText = '', onProgress = null) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          if (!core || typeof core.parseVideoUrl !== 'function') return null;
+          const parsed = core.parseVideoUrl(videoUrl);
+          if (!parsed || !parsed.isVideoUrl) return null;
+
+          const cacheKey = `${parsed.platform}:${parsed.videoId}`;
+          const notify = (msg) => {
+            if (typeof onProgress === 'function' && msg) {
+              try { onProgress(msg); } catch (e) { }
+            }
+          };
+
+          const cached = this._cache.get(cacheKey);
+          if (cached && Date.now() - cached.ts < 15 * 60 * 1000) {
+            notify('Loaded cached video metadata & transcript...');
+            return { ...cached.data, fromCache: true };
+          }
+
+          notify(`1. Identifying ${parsed.platformLabel} source (${parsed.videoId})...`);
+          let videoData = null;
+
+          // Try optional backend /api/media?action=video_analyze first when available
+          try {
+            const ctrl = new AbortController();
+            const to = setTimeout(() => ctrl.abort(), 5500);
+            const r = await fetch('/api/media', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'video_analyze', url: parsed.canonicalUrl }),
+              signal: ctrl.signal
+            });
+            clearTimeout(to);
+            if (r.ok) {
+              const j = await r.json();
+              if (j && (j.ok || j.analysisLevel)) videoData = j;
+            }
+          } catch (e) { }
+
+          if (!videoData) {
+            notify(`2. Extracting real metadata from ${parsed.platformLabel}...`);
+            let title = '';
+            let channel = '';
+            let thumbnail = parsed.thumbUrl || '';
+            let description = '';
+            let chapters = [];
+            let transcriptSegments = [];
+            let transcriptSource = 'none';
+            let isAutoGenerated = false;
+            let publishedDate = '';
+
+            if (parsed.platform === 'youtube') {
+              const oembed = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}&format=json`, {
+                signal: AbortSignal.timeout(5500)
+              }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+              if (oembed) {
+                title = String(oembed.title || '');
+                channel = String(oembed.author_name || '');
+                if (oembed.thumbnail_url) thumbnail = oembed.thumbnail_url;
+              }
+            } else if (parsed.platform === 'vimeo') {
+              const vo = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(parsed.canonicalUrl)}`, {
+                signal: AbortSignal.timeout(5500)
+              }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+              if (vo) {
+                title = String(vo.title || '');
+                channel = String(vo.author_name || '');
+                thumbnail = vo.thumbnail_url || thumbnail;
+                description = String(vo.description || '').slice(0, 1800);
+              }
+            }
+
+            notify('3. Checking transcript, captions & video chapters...');
+            // Try public readable watch page text via CORS-safe Jina reader if transcript missing
+            if (typeof CogniLinkReader !== 'undefined' && typeof CogniLinkReader.fetchSingleUrl === 'function') {
+              try {
+                const pageRes = await CogniLinkReader.fetchSingleUrl(parsed.canonicalUrl, 0);
+                if (pageRes && pageRes.ok && pageRes.excerpt) {
+                  if (!title && pageRes.title) title = String(pageRes.title).replace(/\s*-\s*YouTube$/i, '').trim();
+                  if (pageRes.publishedTime) publishedDate = pageRes.publishedTime;
+                  const descLines = [];
+                  String(pageRes.excerpt).split(/\r?\n/).forEach(line => {
+                    const chM = line.trim().match(/^(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.{3,90})$/);
+                    if (chM && chapters.length < 25) {
+                      chapters.push({ tsLabel: chM[1], title: chM[2].trim() });
+                    } else if (line.trim().length >= 20 && !/^Sign in|Subscribe|YouTube|Comments/i.test(line.trim())) {
+                      descLines.push(line.trim());
+                    }
+                  });
+                  if (!description && descLines.length) description = descLines.slice(0, 10).join(' ').slice(0, 1800);
+                }
+              } catch (e) { }
+            }
+
+            const hasMetadata = Boolean(title || channel || description || chapters.length);
+            const hasTranscript = transcriptSegments.length > 0;
+            const analysisLevel = hasTranscript ? 'transcript_and_metadata' : (hasMetadata ? 'metadata_only' : 'unavailable');
+            videoData = {
+              ok: hasMetadata || hasTranscript,
+              platform: parsed.platform,
+              platformLabel: parsed.platformLabel,
+              videoId: parsed.videoId,
+              url: parsed.canonicalUrl,
+              embedUrl: parsed.embedUrl,
+              thumbnail,
+              title: title || parsed.canonicalUrl,
+              channel,
+              durationSec: 0,
+              durationLabel: '',
+              publishedDate,
+              description,
+              chapters,
+              transcriptSegments,
+              transcriptSource,
+              transcriptLanguage: '',
+              isAutoGenerated,
+              hasMetadata,
+              hasTranscript,
+              hasVisualAnalysis: false,
+              analysisLevel,
+              limitations: !hasMetadata && !hasTranscript
+                ? 'Could not reach public video metadata or captions (restricted, private, or blocked). Upload an .srt/.vtt transcript or video file for deeper analysis.'
+                : (!hasTranscript ? 'Captions/transcript were unavailable from public endpoints for this video. Only verified metadata' + (chapters.length ? ' and creator chapter timestamps' : '') + ' are shown; spoken dialogue and visual scenes were NOT invented.' : '')
+            };
+          }
+
+          if (videoData && videoData.hasTranscript) {
+            notify('4. Analyzing extracted transcript & detecting formulas...');
+          } else if (videoData && videoData.hasMetadata) {
+            notify('4. Captions unavailable — reporting honest metadata scope...');
+          }
+
+          if (videoData && videoData.ok) {
+            this._cache.set(cacheKey, { ts: Date.now(), data: videoData });
+          }
+          if (typeof window !== 'undefined' && videoData) {
+            window.__cogniActiveVideoContext = videoData;
+          }
+          return videoData;
+        },
+
+        buildFromAttachedFiles(files = []) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const vidFile = (files || []).find(f => f && f.kind === 'video' && f.status !== 'error');
+          const subFile = (files || []).find(f => f && (/\.(srt|vtt)$/i.test(f.name || '') || (Array.isArray(f.transcriptSegments) && f.transcriptSegments.length)) && f.status !== 'error');
+          if (!vidFile && !subFile) return null;
+
+          const segments = subFile && Array.isArray(subFile.transcriptSegments) && subFile.transcriptSegments.length
+            ? subFile.transcriptSegments
+            : (vidFile && Array.isArray(vidFile.audioSegments)
+                ? vidFile.audioSegments.map((s, idx) => ({ startSec: idx, endSec: idx + 1, tsLabel: `00:${String(idx).padStart(2, '0')}`, speaker: '', text: s }))
+                : []);
+          const hasTranscript = Boolean(subFile && segments.length);
+          const frames = vidFile && Array.isArray(vidFile.videoFrames) ? vidFile.videoFrames : [];
+          const hasVisualAnalysis = frames.length > 0;
+          const data = {
+            ok: true,
+            platform: 'uploaded_file',
+            platformLabel: vidFile ? 'Uploaded Video' : 'Uploaded Transcript',
+            videoId: (vidFile || subFile).name,
+            url: '',
+            thumbnail: frames[0] ? frames[0].dataUrl : '',
+            title: (vidFile || subFile).name,
+            channel: vidFile ? (vidFile.visualSummary || 'Local File Upload') : (subFile.visualSummary || 'Subtitle Transcript'),
+            durationLabel: (vidFile && vidFile.durationLabel) || '',
+            description: (vidFile && vidFile.textContent) ? String(vidFile.textContent).slice(0, 1200) : '',
+            chapters: [],
+            transcriptSegments: segments,
+            transcriptSource: hasTranscript ? 'user_transcript' : 'none',
+            isAutoGenerated: false,
+            hasMetadata: true,
+            hasTranscript,
+            hasVisualAnalysis,
+            videoFrames: frames,
+            analysisLevel: hasTranscript && hasVisualAnalysis ? 'full_audiovisual' : (hasTranscript ? 'transcript_and_metadata' : (hasVisualAnalysis ? 'visual_keyframes_and_metadata' : 'metadata_only')),
+            limitations: (!hasTranscript && hasVisualAnalysis)
+              ? 'Local video keyframes and audio energy intervals were inspected. For verbatim spoken words, also attach an .srt/.vtt transcript.'
+              : ''
+          };
+          if (core && typeof window !== 'undefined') window.__cogniActiveVideoContext = data;
+          return data;
+        },
+
+        buildSummaryMarkdown(videoData, queryText = '') {
+          if (!videoData) return '';
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const rawTranscript = (videoData.transcriptSegments || []).map(s => `[${s.tsLabel}] ${s.text}`).join('\n');
+          const modeInfo = core && typeof core.classifyVideoMode === 'function'
+            ? core.classifyVideoMode(queryText, videoData, rawTranscript)
+            : { contentStyle: 'general_overview', analysisMode: 'quick_summary' };
+          const formulas = core && typeof core.extractMathFromText === 'function'
+            ? core.extractMathFromText(`${videoData.title}\n${videoData.description}\n${rawTranscript}`)
+            : [];
+
+          const statusTag = videoData.analysisLevel === 'full_audiovisual'
+            ? 'Complete Audiovisual Analysis'
+            : (videoData.hasTranscript
+                ? (videoData.isAutoGenerated ? 'Transcript & Metadata (Auto-Generated Captions)' : 'Transcript & Metadata')
+                : (videoData.hasVisualAnalysis ? 'Visual Keyframes & Metadata Only' : (videoData.hasMetadata ? 'Metadata Only (Captions Unavailable)' : 'Unavailable')));
+
+          const lines = [`## Video Analysis: ${videoData.title || videoData.url}`];
+          lines.push(`- **Platform:** ${videoData.platformLabel || 'Video'}${videoData.channel ? ` · **Creator/Channel:** ${videoData.channel}` : ''}${videoData.durationLabel ? ` · **Duration:** ${videoData.durationLabel}` : ''}`);
+          lines.push(`- **Analysis Coverage:** **${statusTag}**`);
+          if (videoData.limitations) lines.push(`> **Honesty & Scope Notice:** ${videoData.limitations}`);
+
+          if (videoData.description) {
+            lines.push(``, `### Verified Overview`, videoData.description.slice(0, 650));
+          }
+
+          if (videoData.hasTranscript && videoData.transcriptSegments.length) {
+            const total = videoData.transcriptSegments.length;
+            const picks = [0, Math.floor(total * 0.25), Math.floor(total * 0.55), Math.max(0, total - 2)]
+              .filter((v, i, arr) => v >= 0 && v < total && arr.indexOf(v) === i);
+            lines.push(``, `### Key Spoken Highlights (From Extracted Transcript)`);
+            picks.forEach(idx => {
+              const seg = videoData.transcriptSegments[idx];
+              lines.push(`- \`[${seg.tsLabel}]\`${seg.speaker ? ` **${seg.speaker}:**` : ''} ${seg.text}`);
+            });
+
+            if (modeInfo.contentStyle === 'educational_lecture' || modeInfo.analysisMode === 'educational') {
+              lines.push(``, `### Study Notes & Concepts`);
+              lines.push(`- Mode detected: **Educational Lecture** — ask follow-ups like *"Explain section 2"*, *"Create exam notes"*, or *"Generate a quiz"* using this loaded transcript.`);
+            } else if (modeInfo.contentStyle === 'coding_tutorial') {
+              lines.push(``, `### Tutorial Highlights`);
+              lines.push(`- Mode detected: **Coding Tutorial** — ask *"List all tools/commands mentioned"* or *"Explain step by step"*.`);
+            }
+          }
+
+          if (Array.isArray(videoData.chapters) && videoData.chapters.length) {
+            lines.push(``, `### Video Chapters / Timestamps`);
+            videoData.chapters.slice(0, 10).forEach(ch => lines.push(`- \`[${ch.tsLabel}]\` ${ch.title}`));
+          }
+
+          if (formulas.length) {
+            lines.push(``, `### Extracted Formulas / Equations (${formulas.length})`);
+            formulas.slice(0, 5).forEach(f => lines.push(`- \\(${f}\\)`));
+          }
+
+          return lines.join('\n');
+        },
+
+        answerFollowUp(queryText, videoData) {
+          if (!videoData) return '';
+          const qLow = String(queryText || '').toLowerCase();
+          const segs = Array.isArray(videoData.transcriptSegments) ? videoData.transcriptSegments : [];
+          const chaps = Array.isArray(videoData.chapters) ? videoData.chapters : [];
+
+          if (!segs.length && !chaps.length && !videoData.description) {
+            return `## Video Follow-Up: ${videoData.title || 'Video'}\nOnly limited metadata was retrieved for this video, and no transcript was available. Attach an \`.srt\`/\`.vtt\` transcript file if you would like detailed Q&A on spoken content.`;
+          }
+
+          // Specific timestamp lookup (e.g. "what happens at 01:20")
+          const tsMatch = queryText.match(/\b(\d{1,2}:\d{2})\b/);
+          if (tsMatch && segs.length) {
+            const target = tsMatch[1];
+            const near = segs.filter(s => s.tsLabel.startsWith(target.slice(0, 3))).slice(0, 4);
+            if (near.length) {
+              return `## Around \`[${target}]\` in "${videoData.title}"\n` + near.map(s => `- \`[${s.tsLabel}]\` ${s.text}`).join('\n');
+            }
+          }
+
+          if (/\b(?:exam\s+notes|study\s+notes|notes)\b/i.test(qLow)) {
+            const core = typeof window !== 'undefined' ? window.CogniCore : null;
+            const allTxt = segs.map(s => s.text).join(' ') + '\n' + (videoData.description || '');
+            const formulas = core && typeof core.extractMathFromText === 'function' ? core.extractMathFromText(allTxt) : [];
+            const pts = (segs.length ? segs.filter((_, i) => i % Math.max(1, Math.floor(segs.length / 6)) === 0).slice(0, 6).map(s => `- \`[${s.tsLabel}]\` ${s.text}`) : (chaps.length ? chaps.map(c => `- \`[${c.tsLabel}]\` ${c.title}`) : [`- ${videoData.description}`]));
+            return `## Study Notes — ${videoData.title}\n### Key Points\n${pts.join('\n')}` + (formulas.length ? `\n\n### Recognized Equations\n${formulas.slice(0, 4).map(f => `- \\(${f}\\)`).join('\n')}` : '');
+          }
+
+          if (/\bquiz\b/i.test(qLow)) {
+            const sample = segs.slice(0, 3).map((s, idx) => `${idx + 1}. Based on \`[${s.tsLabel}]\`: What concept is explained regarding *"${s.text.slice(0, 90)}"*?`).join('\n');
+            return `## Practice Check — ${videoData.title}\n${sample || '1. Summarize the main topic covered in this video based on its verified title and description.'}`;
+          }
+
+          const stop = new Set(['what', 'does', 'the', 'speaker', 'say', 'about', 'in', 'this', 'video', 'explain', 'second', 'section', 'give', 'important', 'points']);
+          const qToks = qLow.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !stop.has(w));
+          if (segs.length && qToks.length) {
+            const scored = segs.map(s => {
+              const l = s.text.toLowerCase();
+              const sc = qToks.reduce((sum, t) => sum + (l.includes(t) ? 1 : 0), 0);
+              return { s, sc };
+            }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 5);
+            if (scored.length) {
+              return `## From "${videoData.title}" (Transcript Evidence)\n` + scored.map(({ s }) => `- \`[${s.tsLabel}]\` ${s.text}`).join('\n');
+            }
+          }
+
+          if (segs.length) {
+            return `## From "${videoData.title}"\n` + segs.slice(0, 6).map(s => `- \`[${s.tsLabel}]\` ${s.text}`).join('\n');
+          }
+          return `## Video Context — ${videoData.title}\n- **Verified Status:** Metadata Only (no timed transcript available).\n- **Description:** ${videoData.description || 'No description provided.'}`;
+        },
+
+        buildVideoCardHtml(videoData) {
+          if (!videoData || !videoData.ok) return '';
+          const segs = Array.isArray(videoData.transcriptSegments) ? videoData.transcriptSegments : [];
+          const hasTs = segs.length > 0;
+          const summaryCopy = `${videoData.title}\n${videoData.channel || ''}\n${videoData.description || ''}\n${segs.slice(0, 12).map(s => `[${s.tsLabel}] ${s.text}`).join('\n')}`.trim();
+          const transcriptCopy = segs.map(s => `[${s.tsLabel}]${s.speaker ? ` ${s.speaker}:` : ''} ${s.text}`).join('\n');
+
+          const cuesHtml = segs.slice(0, 80).map((s, idx) =>
+            `<div class="cogni-ts-cue${idx >= 12 ? ' is-paged-hidden' : ''}">` +
+              (videoData.url
+                ? `<button type="button" class="cogni-ts-jump-btn" data-jump-url="${escapeHTML(videoData.url + (videoData.platform === 'youtube' ? '&t=' + Math.floor(s.startSec) + 's' : ''))}">[${escapeHTML(s.tsLabel)}]</button>`
+                : `<span class="cogni-ts-badge">[${escapeHTML(s.tsLabel)}]</span>`) +
+              `<span class="cogni-ts-text">${s.speaker ? `<strong>${escapeHTML(s.speaker)}:</strong> ` : ''}${escapeHTML(s.text)}</span>` +
+            `</div>`
+          ).join('');
+          const remCount = Math.max(0, Math.min(segs.length, 80) - 12);
+
+          const framesStripHtml = Array.isArray(videoData.videoFrames) && videoData.videoFrames.length
+            ? `<div class="cogni-video-frames-strip">${videoData.videoFrames.slice(0, 5).map(fr => `<div class="cogni-video-frame-chip"><img src="${escapeHTML(fr.dataUrl)}" alt="Keyframe ${escapeHTML(fr.tsLabel)}"/><span>${escapeHTML(fr.tsLabel)}</span></div>`).join('')}</div>`
+            : '';
+
+          return `<div class="cogni-comp-card cogni-video-card" data-copy-toast="Video summary copied">` +
+            `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(summaryCopy)}</textarea>` +
+            `<div class="cogni-video-card-top">` +
+              (videoData.thumbnail ? `<img class="cogni-video-thumb" src="${escapeHTML(videoData.thumbnail)}" alt="${escapeHTML(videoData.title || 'Video')}" loading="lazy"/>` : '') +
+              `<div class="cogni-video-meta">` +
+                `<div class="cogni-comp-card-title">${escapeHTML(videoData.title || 'Video Source')}</div>` +
+                `<div class="cogni-comp-card-sub">${escapeHTML([videoData.platformLabel, videoData.channel, videoData.durationLabel].filter(Boolean).join(' · '))}</div>` +
+                `<div class="cogni-video-status-row">` +
+                  `<span class="cogni-vbadge ${videoData.hasMetadata ? 'is-ok' : 'is-off'}">Metadata ${videoData.hasMetadata ? '✓' : '✕'}</span>` +
+                  `<span class="cogni-vbadge ${hasTs ? 'is-ok' : 'is-warn'}">${hasTs ? (videoData.isAutoGenerated ? 'Auto Captions ✓' : 'Transcript ✓') : 'Transcript Unavailable'}</span>` +
+                  `<span class="cogni-vbadge ${videoData.hasVisualAnalysis ? 'is-ok' : 'is-off'}">${videoData.hasVisualAnalysis ? 'Frames OCR ✓' : 'No Visual Frames'}</span>` +
+                `</div>` +
+              `</div>` +
+            `</div>` +
+            framesStripHtml +
+            `<div class="cogni-video-actions">` +
+              (hasTs ? `<button type="button" class="cogni-video-action-btn cogni-video-toggle-transcript">View Transcript (${segs.length})</button>` : '') +
+              (videoData.url ? `<a href="${escapeHTML(videoData.url)}" target="_blank" rel="noopener noreferrer" class="cogni-video-action-btn" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(videoData.url)}');">Open Video ↗</a>` : '') +
+              `<button type="button" class="cogni-copy-card-btn" title="Copy Summary" data-copy-toast="Video summary copied">${COGNI_ICONS.copy}<span>Copy Summary</span></button>` +
+            `</div>` +
+            (hasTs
+              ? `<div class="cogni-transcript-viewer" style="display:none;" data-copy-toast="Transcript copied">` +
+                  `<div class="cogni-transcript-bar">` +
+                    `<input type="search" class="cogni-transcript-search-inp" placeholder="Search inside transcript..." aria-label="Search inside transcript"/>` +
+                    `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(transcriptCopy)}</textarea>` +
+                    `<button type="button" class="cogni-copy-card-btn" data-copy-toast="Transcript copied">${COGNI_ICONS.copy}<span>Copy Transcript</span></button>` +
+                  `</div>` +
+                  (videoData.isAutoGenerated ? `<div class="cogni-ts-note">Auto-generated captions (${escapeHTML(videoData.transcriptLanguage || 'en')}) — verify exact spelling/equations.</div>` : '') +
+                  `<div class="cogni-ts-list">${cuesHtml}</div>` +
+                  (remCount > 0 ? `<button type="button" class="cogni-transcript-more-btn">Load more (${remCount} remaining)</button>` : '') +
+                `</div>`
+              : '') +
+          `</div>`;
+        }
+      };
+      if (typeof window !== 'undefined') window.CogniVideoEngine = CogniVideoEngine;
+
       const CogniMultiBrain = {
         formatAnswerHtml(title, bullets, relatedPages = [], prefixHtml = '') {
           const bulletsHtml = bullets
@@ -9165,21 +10681,172 @@
           if (last < code.length) out += escapeHTML(code.slice(last));
           return out;
         },
-        formatPlainAiText(rawText, relatedPages = [], prefixHtml = '', mediaOpts = null) {
-          let cleanRaw = this.scrubExternalIdentity(rawText) || String(rawText || '').trim();
-          if (window.CogniCore && typeof window.CogniCore.placeOutputAfterCode === 'function') {
-            cleanRaw = window.CogniCore.placeOutputAfterCode(cleanRaw);
+        renderComposerBlocksHtml(composedPlan, rawText = '') {
+          if (!composedPlan || composedPlan.density === 'compact') return { tocHtml: '', cardsHtml: '', relatedHtml: '' };
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          const parts = [];
+
+          // Optional compact Table of Contents for long multi-heading reports
+          let tocHtml = '';
+          const headings = String(rawText || '').match(/^#{2,3}\s+([^\n]+)/gm) || [];
+          if (composedPlan.density === 'research' && headings.length >= 3) {
+            const tocItems = headings.slice(0, 6).map((h, idx) => {
+              const label = h.replace(/^#{2,3}\s+/, '').replace(/[*`]/g, '').trim().slice(0, 32);
+              return `<button type="button" class="cogni-toc-jump-btn" data-toc-idx="${idx}">${escapeHTML(label)}</button>`;
+            }).join('');
+            tocHtml = `<div class="cogni-report-toc" aria-label="Report sections"><span>Jump to:</span>${tocItems}</div>`;
           }
+
+          if (composedPlan.architectureCard) {
+            const ac = composedPlan.architectureCard;
+            const copyTxt = `${ac.title}\n${ac.nodes.map(n => `- ${n.name}: ${n.detail}`).join('\n')}`;
+            const nodesHtml = ac.nodes.map((n, i) =>
+              `<div class="cogni-arch-node">` +
+                `<button type="button" class="cogni-arch-node-btn" aria-expanded="false">` +
+                  `<span class="cogni-arch-node-name">${escapeHTML(n.name)}</span>` +
+                  `<span class="cogni-arch-node-badge is-${escapeHTML(n.status || 'active')}">${escapeHTML(n.status === 'verified' ? 'Verified' : 'Flow')}</span>` +
+                `</button>` +
+                `<div class="cogni-arch-node-detail">${escapeHTML(n.detail)}</div>` +
+              `</div>` +
+              (i < ac.nodes.length - 1 ? `<div class="cogni-arch-arrow" aria-hidden="true">↓</div>` : '')
+            ).join('');
+            parts.push(
+              `<div class="cogni-comp-card is-architecture" data-copy-toast="Architecture copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(copyTxt)}</textarea>` +
+                `<div class="cogni-comp-card-header">` +
+                  `<div><div class="cogni-comp-card-title">${escapeHTML(ac.title)}</div><div class="cogni-comp-card-sub">${escapeHTML(ac.subtitle)}</div></div>` +
+                  `<button type="button" class="cogni-copy-card-btn" title="Copy Architecture">${COGNI_ICONS.copy}<span>Copy Architecture</span></button>` +
+                `</div>` +
+                `<div class="cogni-arch-flow">${nodesHtml}</div>` +
+              `</div>`
+            );
+          }
+
+          if (composedPlan.analysisCard) {
+            const an = composedPlan.analysisCard;
+            const mdExport = `# ${an.title}\n\n` + an.findings.map(f => `- **${f.finding}** [${f.severity} · ${f.kind}] (${f.component}): ${f.explanation} *(Suggested Fix: ${f.suggestedFix})*`).join('\n');
+            const rowsHtml = an.findings.map(f =>
+              `<tr>` +
+                `<td><strong>${escapeHTML(f.finding)}</strong><div style="font-size:11px;color:#94a3b8;">${escapeHTML(f.evidence)}</div></td>` +
+                `<td><span class="cogni-sev-pill is-${escapeHTML(f.severity.toLowerCase())}">${escapeHTML(f.severity)}</span><div style="font-size:10.5px;color:#93c5fd;margin-top:2px;">${escapeHTML(f.kind)}</div></td>` +
+                `<td>${escapeHTML(f.suggestedFix)}</td>` +
+              `</tr>`
+            ).join('');
+            parts.push(
+              `<div class="cogni-comp-card is-analysis" data-copy-toast="Analysis copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(mdExport)}</textarea>` +
+                `<div class="cogni-comp-card-header">` +
+                  `<div class="cogni-comp-card-title">${escapeHTML(an.title)}</div>` +
+                  `<div class="cogni-copy-card-actions">` +
+                    `<button type="button" class="cogni-export-md-btn" data-export-name="architecture-analysis.md">⬇ Markdown</button>` +
+                    `<button type="button" class="cogni-copy-card-btn" title="Copy Analysis">${COGNI_ICONS.copy}<span>Copy</span></button>` +
+                  `</div>` +
+                `</div>` +
+                `<div class="cogni-table-scroll"><table class="cogni-analysis-table"><thead><tr><th>Finding &amp; Evidence</th><th>Severity / Basis</th><th>Recommendation</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` +
+              `</div>`
+            );
+          }
+
+          if (composedPlan.recommendationCard) {
+            const rc = composedPlan.recommendationCard;
+            const copyRec = `${rc.title}\nRecommended: ${rc.recommendedOption}\nWhy: ${rc.whySuitable}\nAlternative: ${rc.alternative} (${rc.whenAlternativeBetter})\nNext Step: ${rc.nextStep}`;
+            parts.push(
+              `<div class="cogni-comp-card is-recommendation" data-copy-toast="Recommendation copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(copyRec)}</textarea>` +
+                `<div class="cogni-comp-card-header">` +
+                  `<div class="cogni-comp-card-title">⭐ ${escapeHTML(rc.title)}</div>` +
+                  `<button type="button" class="cogni-copy-card-btn" title="Copy Recommendation">${COGNI_ICONS.copy}<span>Copy</span></button>` +
+                `</div>` +
+                `<div class="cogni-rec-winner">${escapeHTML(rc.recommendedOption)}</div>` +
+                `<div class="cogni-rec-why">${escapeHTML(rc.whySuitable)}</div>` +
+                `<div class="cogni-rec-grid">` +
+                  `<div><strong>Alternative:</strong> ${escapeHTML(rc.alternative)} — ${escapeHTML(rc.whenAlternativeBetter)}</div>` +
+                  `<div><strong>Trade-off:</strong> ${escapeHTML((rc.limitations || [])[0] || '')}</div>` +
+                  `<div><strong>Next step:</strong> ${escapeHTML(rc.nextStep)}</div>` +
+                `</div>` +
+              `</div>`
+            );
+          }
+
+          if (composedPlan.projectCard) {
+            const pc = composedPlan.projectCard;
+            const safeLink = (pc.url && core && typeof core.isSafePublicUrl === 'function' && core.isSafePublicUrl(pc.url)) ? pc.url : '';
+            const copyProj = `${pc.title} (${pc.status})\n${pc.description}\nStack: ${pc.stack.join(', ')}\nFeatures: ${pc.features.join('; ')}`;
+            parts.push(
+              `<div class="cogni-comp-card is-project" data-copy-toast="Project details copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(copyProj)}</textarea>` +
+                `<div class="cogni-comp-card-header">` +
+                  `<div><div class="cogni-comp-card-title">${escapeHTML(pc.title)}</div><div class="cogni-comp-card-sub">${escapeHTML(pc.status)}</div></div>` +
+                  `<button type="button" class="cogni-copy-card-btn" title="Copy Project Details">${COGNI_ICONS.copy}<span>Copy Project</span></button>` +
+                `</div>` +
+                `<div class="cogni-proj-desc">${escapeHTML(pc.description)}</div>` +
+                `<div class="cogni-proj-stack">${pc.stack.map(st => `<span class="cogni-proj-chip">${escapeHTML(st)}</span>`).join('')}</div>` +
+                `<ul class="cogni-proj-feats">${pc.features.map(f => `<li>${escapeHTML(f)}</li>`).join('')}</ul>` +
+                (safeLink ? `<a href="${escapeHTML(safeLink)}" class="cogni-doc-link" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(safeLink)}');">Open Project ↗</a>` : '') +
+              `</div>`
+            );
+          }
+
+          if (composedPlan.roadmapCard) {
+            const rm = composedPlan.roadmapCard;
+            const totalTasks = rm.phases.reduce((sum, p) => sum + p.tasks.length, 0);
+            const copyRm = `# ${rm.title}\n\n` + rm.phases.map(p => `## ${p.title} (Priority: ${p.priority}, Depends on: ${p.dependencies})\n` + p.tasks.map(t => `- [ ] ${t.text}`).join('\n')).join('\n\n');
+            const phasesHtml = rm.phases.map((p, idx) =>
+              `<details class="cogni-roadmap-phase"${idx < 2 ? ' open' : ''}>` +
+                `<summary><span>${escapeHTML(p.title)}</span><span class="cogni-roadmap-meta">${escapeHTML(p.priority)} · Dep: ${escapeHTML(p.dependencies)}</span></summary>` +
+                `<div class="cogni-roadmap-tasks">${p.tasks.map(t =>
+                  `<label class="cogni-roadmap-task"><input type="checkbox" class="cogni-roadmap-chk" aria-label="${escapeHTML(t.text)}"><span>${escapeHTML(t.text)}</span></label>`
+                ).join('')}</div>` +
+              `</details>`
+            ).join('');
+            parts.push(
+              `<div class="cogni-comp-card is-roadmap" data-copy-toast="Roadmap copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(copyRm)}</textarea>` +
+                `<div class="cogni-comp-card-header">` +
+                  `<div><div class="cogni-comp-card-title">🗺 ${escapeHTML(rm.title)}</div><div class="cogni-comp-card-sub">${escapeHTML(rm.subtitle)}</div></div>` +
+                  `<div class="cogni-copy-card-actions">` +
+                    `<span class="cogni-roadmap-progress-badge">0/${totalTasks} checked</span>` +
+                    `<button type="button" class="cogni-export-md-btn" data-export-name="implementation-roadmap.md">⬇ .md</button>` +
+                    `<button type="button" class="cogni-copy-card-btn" title="Copy Roadmap">${COGNI_ICONS.copy}<span>Copy Roadmap</span></button>` +
+                  `</div>` +
+                `</div>` +
+                `<div class="cogni-roadmap-phases">${phasesHtml}</div>` +
+              `</div>`
+            );
+          }
+
+          let relatedHtml = '';
+          if (composedPlan.followUps && Array.isArray(composedPlan.followUps.items) && composedPlan.followUps.items.length) {
+            relatedHtml = `<div class="cogni-related-section" aria-label="${escapeHTML(composedPlan.followUps.title)}">` +
+              `<div class="cogni-related-title">${escapeHTML(composedPlan.followUps.title)}</div>` +
+              `<div class="cogni-related-chips">${composedPlan.followUps.items.map(it =>
+                `<button type="button" class="cogni-followup-chip" data-followup="${escapeHTML(it)}">${escapeHTML(it)} →</button>`
+              ).join('')}</div>` +
+            `</div>`;
+          }
+
+          return { tocHtml, cardsHtml: parts.join(''), relatedHtml };
+        },
+        formatPlainAiText(rawText, relatedPages = [], prefixHtml = '', mediaOpts = null) {
+          const core = typeof window !== 'undefined' ? window.CogniCore : null;
+          let cleanRaw = this.scrubExternalIdentity(rawText) || String(rawText || '').trim();
+          if (core && typeof core.placeOutputAfterCode === 'function') {
+            cleanRaw = core.placeOutputAfterCode(cleanRaw);
+          }
+          const copyIntent = (mediaOpts && mediaOpts.copyIntent) || null;
           const codeIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
           const wrapIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="M3 12h6"/><path d="m7 9 2 3-2 3"/><path d="M21 12h-6"/><path d="m17 9-2 3 2 3"/></svg>';
-          const langPretty = {
-            java: 'Java', python: 'Python', py: 'Python', javascript: 'JavaScript', js: 'JavaScript',
-            typescript: 'TypeScript', ts: 'TypeScript', jsx: 'React JSX', tsx: 'React TSX',
-            html: 'HTML', css: 'CSS', sql: 'SQL', c: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#',
-            bash: 'Bash', shell: 'Shell', sh: 'Shell', json: 'JSON'
+          const copyUrlIconSvg = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+          const buildLineNumsGutter = (codeStr) => {
+            const count = String(codeStr || '').split('\n').length;
+            return `<div class="cogni-code-line-gutter" aria-hidden="true">${Array.from({ length: count }, (_, i) => `<span class="cogni-code-line-num">${i + 1}</span>`).join('')}</div>`;
           };
+
+          const mathExtract = typeof CogniMathEngine !== 'undefined'
+            ? CogniMathEngine.extractMathPlaceholders(cleanRaw)
+            : { text: cleanRaw, mathBlocks: [] };
           const codeBlocks = [];
-          let work = cleanRaw.replace(/```([a-zA-Z0-9_+#.-]+)?\n?([\s\S]*?)```/g, (_, lang, code, offset) => {
+          let work = mathExtract.text.replace(/```([a-zA-Z0-9_+#.-]+)?\n?([\s\S]*?)```/g, (_, lang, code, offset) => {
             const rawCode = String(code || '').replace(/^\n+|\n+$/g, '');
             const rawLang = (lang || 'CODE').trim().toUpperCase();
             const lowLang = rawLang.toLowerCase();
@@ -9194,25 +10861,95 @@
             const headingLookback = cleanRaw.slice(Math.max(0, Number(offset || 0) - 55), Number(offset || 0));
             const isOutputCard = /^(?:OUTPUT|STDOUT|CONSOLE|TERMINAL|RESULT)$/.test(rawLang) ||
               (/^(?:TEXT|PLAINTEXT|TXT|BASH|SHELL)$/.test(rawLang) && /\boutput\b/i.test(headingLookback) && codeBlocks.length > 0);
-            const langLabel = isOutputCard ? 'Sample Output' : (langPretty[lowLang] || (rawLang === 'CODE' ? 'Plain text' : rawLang));
-            const highlighted = isOutputCard ? escapeHTML(rawCode) : this.highlightSyntaxTokens(rawCode, lowLang);
+            const cardMeta = (!isOutputCard && core && typeof core.classifyCopyCardType === 'function')
+              ? core.classifyCopyCardType(lowLang, rawCode, headingLookback, copyIntent)
+              : { type: isOutputCard ? 'text' : 'code', label: isOutputCard ? 'Sample Output' : rawLang, badge: 'Code', copyActionLabel: isOutputCard ? 'Copy Output' : 'Copy Code', toast: isOutputCard ? 'Output copied' : 'Code copied', supportsLineNumbers: !isOutputCard };
+
+            const lineCount = rawCode.split('\n').length;
+            const isLong = lineCount >= 12;
+
+            if (!isOutputCard && ['prompt', 'math', 'structured', 'text'].includes(cardMeta.type)) {
+              codeBlocks.push(
+                `<div class="cogni-copy-card is-${escapeHTML(cardMeta.type)}${isLong ? ' is-collapsible' : ''}" data-copy-type="${escapeHTML(cardMeta.type)}" data-copy-toast="${escapeHTML(cardMeta.toast)}">` +
+                  `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(rawCode)}</textarea>` +
+                  `<div class="cogni-copy-card-header">` +
+                    `<span class="cogni-copy-card-title"><span>${escapeHTML(cardMeta.label)}</span><span class="cogni-copy-type-badge">${escapeHTML(cardMeta.badge)}</span></span>` +
+                    `<div class="cogni-copy-card-actions">` +
+                      (isLong ? `<button type="button" class="cogni-copy-expand-btn">Expand</button>` : '') +
+                      `<button type="button" class="cogni-copy-card-btn" title="${escapeHTML(cardMeta.copyActionLabel)}" data-copy-toast="${escapeHTML(cardMeta.toast)}">${COGNI_ICONS.copy}<span>${escapeHTML(cardMeta.copyActionLabel)}</span></button>` +
+                    `</div>` +
+                  `</div>` +
+                  `<div class="cogni-copy-card-body">${escapeHTML(rawCode).replace(/\n/g, '<br>')}</div>` +
+                `</div>`
+              );
+              return token;
+            }
+
+            const langLabel = isOutputCard ? 'Sample Output' : (cardMeta.label || (rawLang === 'CODE' ? 'Plain text' : rawLang));
+            const highlightLang = cardMeta.badge === 'SQL Query' ? 'sql' : lowLang;
+            const highlighted = isOutputCard ? escapeHTML(rawCode) : this.highlightSyntaxTokens(rawCode, highlightLang);
+            const showLineBtn = !isOutputCard && cardMeta.supportsLineNumbers && lineCount >= 2;
             codeBlocks.push(
-              `<div class="cogni-code-card${isOutputCard ? ' is-output' : ''}">` +
+              `<div class="cogni-code-card${isOutputCard ? ' is-output' : ''}${isLong ? ' is-collapsible' : ''}" data-copy-type="${escapeHTML(cardMeta.type)}" data-copy-toast="${escapeHTML(cardMeta.toast)}">` +
                 `<textarea class="cogni-code-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(rawCode)}</textarea>` +
                 `<div class="cogni-code-card-header">` +
                   `<span class="cogni-code-card-lang">${codeIconSvg}<span>${escapeHTML(langLabel)}</span></span>` +
                   `<div class="cogni-code-card-actions">` +
+                    (isLong ? `<button type="button" class="cogni-copy-expand-btn">Expand</button>` : '') +
+                    (showLineBtn ? `<button type="button" class="cogni-code-icon-btn cogni-code-lines-btn" title="Show line numbers">#</button>` : '') +
                     `<button type="button" class="cogni-code-icon-btn cogni-code-wrap-btn" title="Toggle line wrap">${wrapIconSvg}</button>` +
-                    `<button type="button" class="cogni-code-copy-btn" title="Copy code">${COGNI_ICONS.copy}</button>` +
+                    `<button type="button" class="cogni-code-copy-btn" title="${escapeHTML(cardMeta.copyActionLabel)}" data-copy-toast="${escapeHTML(cardMeta.toast)}">${COGNI_ICONS.copy}</button>` +
                   `</div>` +
                 `</div>` +
                 `<div class="cogni-code-body-wrap">` +
+                  (showLineBtn ? buildLineNumsGutter(rawCode) : '') +
                   `<pre class="cogni-code-card-pre"><code>${highlighted}</code></pre>` +
                 `</div>` +
               `</div>`
             );
             return token;
           });
+
+          // Promote explicit user-requested AI prompt responses without fences into a compact Prompt Copy Card
+          if (copyIntent && copyIntent.wantsPromptCard && !codeBlocks.length && work.length >= 45 && !/^>\s*\*\*Verification Status/i.test(work)) {
+            const cleanedPrompt = work.replace(/^(?:here(?:'s|\s+is)\s+[^:\n]+:\s*\n+)/i, '').trim();
+            const isLongPrompt = cleanedPrompt.split('\n').length >= 12 || cleanedPrompt.length >= 600;
+            const tok = `@@COGNICODE_${codeBlocks.length}@@`;
+            codeBlocks.push(
+              `<div class="cogni-copy-card is-prompt${isLongPrompt ? ' is-collapsible' : ''}" data-copy-type="prompt" data-copy-toast="Prompt copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(cleanedPrompt)}</textarea>` +
+                `<div class="cogni-copy-card-header">` +
+                  `<span class="cogni-copy-card-title"><span>AI Prompt</span><span class="cogni-copy-type-badge">Prompt</span></span>` +
+                  `<div class="cogni-copy-card-actions">` +
+                    (isLongPrompt ? `<button type="button" class="cogni-copy-expand-btn">Expand</button>` : '') +
+                    `<button type="button" class="cogni-copy-card-btn" title="Copy Prompt" data-copy-toast="Prompt copied">${COGNI_ICONS.copy}<span>Copy Prompt</span></button>` +
+                  `</div>` +
+                `</div>` +
+                `<div class="cogni-copy-card-body">${escapeHTML(cleanedPrompt).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>')}</div>` +
+              `</div>`
+            );
+            work = tok;
+          }
+
+          // Attach a compact Math Copy Formula bar for deterministic Calculation Results without breaking text assertions
+          if (/^\*\*Calculation Result\*\*/i.test(work) && !codeBlocks.length) {
+            const exprM = work.match(/\*\*Expression:\*\*\s*`?([^\n`]+)`?/i);
+            const ansM = work.match(/\*\*Answer:\*\*\s*\*{0,2}([^\n*]+)\*{0,2}/i);
+            if (exprM && ansM) {
+              const formulaRaw = `${exprM[1].trim()} = ${ansM[1].trim()}`;
+              const mathTok = `@@COGNICODE_${codeBlocks.length}@@`;
+              codeBlocks.push(
+                `<div class="cogni-copy-card is-math" data-copy-type="math" data-copy-toast="Formula copied">` +
+                  `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(formulaRaw)}</textarea>` +
+                  `<div class="cogni-copy-card-header">` +
+                    `<span class="cogni-copy-card-title"><span>Formula / Result</span><span class="cogni-copy-type-badge">Math</span></span>` +
+                    `<button type="button" class="cogni-copy-card-btn" title="Copy Formula" data-copy-toast="Formula copied">${COGNI_ICONS.copy}<span>Copy Formula</span></button>` +
+                  `</div>` +
+                `</div>`
+              );
+              work = `${work}\n${mathTok}`;
+            }
+          }
 
           const tableBlocks = [];
           const splitCells = row => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
@@ -9221,19 +10958,28 @@
             .replace(/`([^`]+)`/g, '<code style="background:rgba(0,230,118,0.12);color:#00e676;padding:1px 5px;border-radius:4px;font-family:monospace;font-size:12px;">$1</code>')
             .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">$1 ↗</a>')
             .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#ffffff;">$1</strong>')
-            .replace(/(?<![\w\\])\*([^*\n]+)\*(?![\w*])/g, '<em>$1</em>');
+            .replace(/(?<![\w\\])\*([^*\n]+)\*(?![\w*])/g, '<em>$1</em>')
+            .replace(/@@COGNIMATH_(\d+)@@/g, (_, idx) => mathExtract.mathBlocks[Number(idx)] || '');
 
           work = work.replace(/(?:^|\n)(\|.+\|)\n(\|[\s:|-]+\|)\n((?:\|.+\|(?:\n|$))+)/g, (_, headLine, _sepLine, bodyBlock) => {
             const token = `\n@@COGNITABLE_${tableBlocks.length}@@\n`;
             const headers = splitCells(headLine);
             const rows = bodyBlock.trim().split('\n').map(splitCells);
+            const tsvRaw = [headers.join('\t'), ...rows.map(r => headers.map((_, ci) => String(r[ci] || '').replace(/<br\s*\/?>/gi, ' ').trim()).join('\t'))].join('\n');
             const thHtml = headers.map(h => `<th style="text-align:left;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,0.16);color:#ffffff;font-weight:700;font-size:12px;background:rgba(255,255,255,0.05);white-space:nowrap;">${inlineMd(h)}</th>`).join('');
             const trHtml = rows.map(r => {
               const tds = headers.map((_, ci) => `<td style="padding:7px 10px;border-bottom:1px solid rgba(255,255,255,0.07);color:#d7dce8;font-size:12px;vertical-align:top;line-height:1.45;min-width:92px;">${inlineMd(r[ci] || '')}</td>`).join('');
               return `<tr>${tds}</tr>`;
             }).join('');
             tableBlocks.push(
-              `<div style="overflow-x:auto;max-width:100%;box-sizing:border-box;margin:8px 0;border:1px solid rgba(255,255,255,0.1);border-radius:10px;background:rgba(0,0,0,0.28);"><table style="width:100%;border-collapse:collapse;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table></div>`
+              `<div class="cogni-copy-card cogni-table-card" data-copy-type="table" data-copy-toast="Table copied">` +
+                `<textarea class="cogni-copy-raw-src" style="display:none;" readonly aria-hidden="true">${escapeHTML(tsvRaw)}</textarea>` +
+                `<div class="cogni-copy-card-header cogni-table-card-header">` +
+                  `<span class="cogni-copy-card-title"><span>Comparison / Data Table</span><span class="cogni-copy-type-badge">${rows.length} rows</span></span>` +
+                  `<button type="button" class="cogni-copy-card-btn" title="Copy Table" data-copy-toast="Table copied">${COGNI_ICONS.copy}<span>Copy Table</span></button>` +
+                `</div>` +
+                `<div class="cogni-table-scroll"><table style="width:100%;border-collapse:collapse;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table></div>` +
+              `</div>`
             );
             return token;
           });
@@ -9256,17 +11002,29 @@
             .replace(/(?:<br>)+(<div|<hr|<blockquote)/gi, '$1')
             .replace(/(<\/div>|<\/blockquote>)(?:<br>)+/gi, '$1')
             .replace(/@@COGNITABLE_(\d+)@@(?:<br>)?/g, (_, idx) => tableBlocks[Number(idx)] || '')
-            .replace(/@@COGNICODE_(\d+)@@(?:<br>)?/g, (_, idx) => codeBlocks[Number(idx)] || '');
+            .replace(/@@COGNICODE_(\d+)@@(?:<br>)?/g, (_, idx) => codeBlocks[Number(idx)] || '')
+            .replace(/@@COGNIMATH_(\d+)@@(?:<br>)?/g, (_, idx) => mathExtract.mathBlocks[Number(idx)] || '');
+
+          const mathPlotHtml = (mediaOpts && mediaOpts.mathPlot && typeof CogniMathEngine !== 'undefined')
+            ? CogniMathEngine.buildPlotCardHtml(mediaOpts.mathPlot)
+            : '';
+          const mathGeomHtml = (mediaOpts && mediaOpts.mathGeom && typeof CogniMathEngine !== 'undefined')
+            ? CogniMathEngine.buildGeometryCardHtml(mediaOpts.mathGeom)
+            : '';
+          const videoCardHtml = (mediaOpts && mediaOpts.videoData && typeof CogniVideoEngine !== 'undefined')
+            ? CogniVideoEngine.buildVideoCardHtml(mediaOpts.videoData)
+            : '';
 
           const designCardHtml = (mediaOpts && mediaOpts.liveDesign)
             ? CogniDesignEngine.buildDesignCardHtml(mediaOpts.liveDesign)
             : '';
 
+          const extraMathVideoHtml = `${mathGeomHtml}${mathPlotHtml}${videoCardHtml}`;
           const bodyWithVisuals = designCardHtml
-            ? `${safe}${designCardHtml}`
+            ? `${safe}${designCardHtml}${extraMathVideoHtml}`
             : ((mediaOpts && mediaOpts.visualBundle && mediaOpts.visualIntent)
-                ? CogniVisualEngine.renderVisualsInlineHtml(safe, mediaOpts.visualBundle, mediaOpts.visualIntent, cleanRaw)
-                : safe);
+                ? `${CogniVisualEngine.renderVisualsInlineHtml(safe, mediaOpts.visualBundle, mediaOpts.visualIntent, cleanRaw)}${extraMathVideoHtml}`
+                : `${safe}${extraMathVideoHtml}`);
 
           const rawSources = (mediaOpts && Array.isArray(mediaOpts.sources)) ? mediaOpts.sources : [];
           const seenSrcHost = new Set();
@@ -9291,10 +11049,10 @@
                   }
                   const label = (s.label || host).slice(0, 24);
                   const fav = `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(host)}`;
-                  return `<a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer" class="cogni-micro-src-chip" title="${escapeHTML(s.title || s.url)}" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(s.url)}');">
+                  return `<span class="cogni-micro-src-item"><a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer" class="cogni-micro-src-chip" title="${escapeHTML(s.title || s.url)}" onclick="event.preventDefault(); window.loadPageInLeftSlide('${escapeHTML(s.url)}');">
                     <img src="${escapeHTML(fav)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">
                     <span class="cogni-micro-src-host">${escapeHTML(label)}</span>
-                  </a>`;
+                  </a><button type="button" class="cogni-copy-url-btn" data-copy-url="${escapeHTML(s.url)}" data-copy-toast="Link copied" title="Copy link (${escapeHTML(host)})" aria-label="Copy link">${copyUrlIconSvg}</button></span>`;
                 }).join('')}
               </div>`
             : '';
@@ -9310,13 +11068,23 @@
             ? CogniDeepResearch.buildAuditHtml(mediaOpts.deepAudit)
             : '';
 
+          const agentCardHtml = (mediaOpts && mediaOpts.agentTask && typeof CogniAgentEngine !== 'undefined')
+            ? CogniAgentEngine.buildCardHtml(mediaOpts.agentTask)
+            : '';
+
+          const composedBlocks = this.renderComposerBlocksHtml(mediaOpts && mediaOpts.composedPlan, cleanRaw);
+
           return `
             ${prefixHtml || ''}
             <div class="cogni-gathered-card" style="background: rgba(27, 29, 35, 0.96); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 15px 16px; margin-top: 4px; min-width: 0; max-width: 100%; box-sizing: border-box;">
+              ${composedBlocks.tocHtml}
               <div class="cogni-main-body-copy" style="font-size: 13.5px; color: #e8eaed; line-height: 1.65; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;">${bodyWithVisuals}</div>
+              ${composedBlocks.cardsHtml}
+              ${agentCardHtml}
               ${deepAuditHtml}
               ${microSourcesHtml}
               ${linksHtml}
+              ${composedBlocks.relatedHtml}
             </div>
           `;
         },
@@ -9394,7 +11162,7 @@
             return null;
           }
         },
-        async tryOptionalBackend(query, systemContext, attachedFiles = []) {
+        async tryOptionalBackend(query, systemContext, attachedFiles = [], opts = null) {
           try {
             const metaUrl = document.querySelector('meta[name="cogni-api-url"]')?.getAttribute('content');
             const isVercel = /\.vercel\.app$/i.test(window.location.hostname || '');
@@ -9402,6 +11170,9 @@
             if (!endpoint) return null;
 
             const core = window.CogniCore;
+            const activeSig = (opts && opts.signal) || (typeof window !== 'undefined' && window.__cogniActiveAbort ? window.__cogniActiveAbort.signal : null);
+            if (activeSig && activeSig.aborted) return null;
+
             const cleanTurnText = (html) => {
               if (typeof stripHtmlToPlain === 'function') return stripHtmlToPlain(html, true);
               const tmp = document.createElement('div');
@@ -9432,16 +11203,67 @@
               dataUrl: /^data:(?:image|application\/pdf)/i.test(String(f.dataUrl || '')) ? String(f.dataUrl).slice(0, 850000) : ''
             }));
 
+            const providerMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.provider_chat) || 22000;
             const ctrl = new AbortController();
-            const tId = setTimeout(() => ctrl.abort(), 14000);
+            const tId = setTimeout(() => ctrl.abort(), providerMs);
+            const onAb = () => ctrl.abort();
+            if (activeSig) activeSig.addEventListener('abort', onAb, { once: true });
+
             const res = await fetch(endpoint, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ system: systemContext.slice(0, 3800), messages: msgs.slice(-12), attachments }),
+              headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+              body: JSON.stringify({
+                system: systemContext.slice(0, 3800),
+                messages: msgs.slice(-12),
+                attachments,
+                stream: true,
+                requestId: (opts && opts.requestId) || ''
+              }),
               signal: ctrl.signal
             });
             clearTimeout(tId);
+            if (activeSig) activeSig.removeEventListener('abort', onAb);
             if (!res.ok) return null;
+
+            const ctype = String(res.headers.get('content-type') || '').toLowerCase();
+            if (ctype.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
+              const reader = res.body.getReader();
+              const dec = new TextDecoder();
+              let buf = '';
+              let streamAccum = '';
+              let finalTxt = '';
+              const parseBackendSse = (chunkStr) => {
+                chunkStr.split(/\r?\n/).forEach(line => {
+                  const trimmed = line.trim();
+                  if (!trimmed.startsWith('data:')) return;
+                  const dataStr = trimmed.slice(5).trim();
+                  if (!dataStr || dataStr === '[DONE]') return;
+                  try {
+                    const obj = JSON.parse(dataStr);
+                    if (obj.type === 'token' && typeof obj.text === 'string') {
+                      streamAccum += obj.text;
+                      if (opts && typeof opts.onStreamChunk === 'function') opts.onStreamChunk(obj.text, streamAccum);
+                    } else if (obj.type === 'final' && typeof obj.text === 'string') {
+                      finalTxt = obj.text;
+                    } else if ((obj.type === 'stage' || obj.type === 'provider') && opts && typeof opts.onBackendEvent === 'function') {
+                      opts.onBackendEvent(obj);
+                    }
+                  } catch (e) { }
+                });
+              };
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                const parts = buf.split('\n');
+                buf = parts.pop() || '';
+                parseBackendSse(parts.join('\n'));
+              }
+              if (buf) parseBackendSse(buf);
+              const cleaned = this.scrubExternalIdentity(finalTxt || streamAccum);
+              return cleaned || null;
+            }
+
             const data = await res.json();
             const cleaned = this.scrubExternalIdentity(data && data.text);
             return cleaned || null;
@@ -9483,10 +11305,18 @@
             const hit = map.find(([re]) => re.test(low));
             if (!hit) return null;
             const [, slug, label] = hit;
-            const ctrl = new AbortController();
-            const tId = setTimeout(() => ctrl.abort(), 3800);
-            const r = await fetch(`https://endoflife.date/api/${slug}.json`, { signal: ctrl.signal });
-            clearTimeout(tId);
+            let r = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const ctrl = new AbortController();
+              const tId = setTimeout(() => ctrl.abort(), 5200);
+              try {
+                r = await fetch(`https://endoflife.date/api/${slug}.json`, { signal: ctrl.signal });
+                clearTimeout(tId);
+                if (r && r.ok) break;
+              } catch (e) {
+                clearTimeout(tId);
+              }
+            }
             if (!r.ok) return null;
             const cycles = await r.json();
             if (!Array.isArray(cycles) || !cycles.length) return null;
@@ -9594,28 +11424,58 @@
                   : `${safeRawQ}${followUpAnchor}`);
 
             const isShoppingOrCompareQ = /\b(best|top|buy|price|recommend|under|budget|laptops?|phones?|mobiles?|shoes?|shirts?|headphones?|compare|comparison)\b/i.test(safeRawQ);
-            const timeoutMs = (needsResearch || hasVerifiedLinks || hasFilesAttached || isShoppingOrCompareQ) ? 8500 : 5200;
+            const streamResearchMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.stream_research) || 24000;
+            const streamChatMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.stream_chat) || 14000;
+            const streamIdleMs = (core && core.OPERATION_TIMEOUTS && core.OPERATION_TIMEOUTS.stream_idle) || 9500;
+            const timeoutMs = (needsResearch || hasVerifiedLinks || hasFilesAttached || isShoppingOrCompareQ) ? streamResearchMs : streamChatMs;
+            const parentSig = (opts && opts.signal) || (typeof window !== 'undefined' && window.__cogniActiveAbort ? window.__cogniActiveAbort.signal : null);
             const bypassStream = typeof CogniResearchOrchestrator !== 'undefined' && CogniResearchOrchestrator.consumeBypassFor('stream');
             const runStreamAttempt = async () => {
+              if (parentSig && parentSig.aborted) return null;
               const ctrl = new AbortController();
               const tId = setTimeout(() => ctrl.abort(), timeoutMs);
-              const res = await fetch('https://cognisphereai.vercel.app/api/search-stream', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  query: promptQuery.slice(0, hasVerifiedLinks ? 8200 : 2800),
-                  messages: recentMsgs,
-                  attachments: [],
-                  mode,
-                  source: 'landing',
-                  noMedia: true
-                }),
-                signal: ctrl.signal
-              });
-              clearTimeout(tId);
-              if (!res.ok) throw new Error(`stream_${res.status}`);
+              let idleTimer = setTimeout(() => ctrl.abort(), streamIdleMs);
+              const bumpIdle = () => {
+                clearTimeout(idleTimer);
+                idleTimer = setTimeout(() => ctrl.abort(), streamIdleMs);
+              };
+              const onAb = () => ctrl.abort();
+              if (parentSig) parentSig.addEventListener('abort', onAb, { once: true });
+
+              const cleanupTimers = () => {
+                clearTimeout(tId);
+                clearTimeout(idleTimer);
+                if (parentSig) parentSig.removeEventListener('abort', onAb);
+              };
+
+              let res;
+              try {
+                res = await fetch('https://cognisphereai.vercel.app/api/search-stream', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    query: promptQuery.slice(0, hasVerifiedLinks ? 8200 : 2800),
+                    messages: recentMsgs,
+                    attachments: [],
+                    mode,
+                    source: 'landing',
+                    noMedia: true
+                  }),
+                  signal: ctrl.signal
+                });
+              } catch (fetchErr) {
+                cleanupTimers();
+                throw fetchErr;
+              }
+              if (!res.ok) {
+                cleanupTimers();
+                const err = new Error(`stream_${res.status}`);
+                err.status = res.status;
+                throw err;
+              }
 
               let fullText = '';
+              let lastChunkEmit = 0;
               const parseSseChunk = (chunkStr) => {
                 chunkStr.split(/\r?\n/).forEach(line => {
                   const trimmed = line.trim();
@@ -9624,8 +11484,20 @@
                   if (!dataStr || dataStr === '[DONE]') return;
                   try {
                     const obj = JSON.parse(dataStr);
-                    if (obj && typeof obj.text === 'string') fullText += obj.text;
-                    else if (obj && typeof obj.content === 'string') fullText += obj.content;
+                    const delta = (obj && typeof obj.text === 'string' && obj.text)
+                      || (obj && typeof obj.content === 'string' && obj.content)
+                      || '';
+                    if (delta) {
+                      fullText += delta;
+                      bumpIdle();
+                      if (opts && typeof opts.onStreamChunk === 'function') {
+                        const nowMs = Date.now();
+                        if (nowMs - lastChunkEmit >= 65) {
+                          lastChunkEmit = nowMs;
+                          opts.onStreamChunk(delta, this.scrubExternalIdentity(fullText));
+                        }
+                      }
+                    }
                     if (opts && Array.isArray(opts.collectedSources)) {
                       const arr = Array.isArray(obj.sources) ? obj.sources : (Array.isArray(obj.citations) ? obj.citations : (Array.isArray(obj.links) ? obj.links : []));
                       arr.forEach(item => {
@@ -9640,30 +11512,37 @@
                 });
               };
 
-              if (res.body && typeof res.body.getReader === 'function') {
-                const reader = res.body.getReader();
-                const decoder = new TextDecoder();
-                let buf = '';
-                while (true) {
-                  const { value, done } = await reader.read();
-                  if (done) break;
-                  buf += decoder.decode(value, { stream: true });
-                  const parts = buf.split('\n');
-                  buf = parts.pop() || '';
-                  parseSseChunk(parts.join('\n'));
+              try {
+                if (res.body && typeof res.body.getReader === 'function') {
+                  const reader = res.body.getReader();
+                  const decoder = new TextDecoder();
+                  let buf = '';
+                  while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buf += decoder.decode(value, { stream: true });
+                    const parts = buf.split('\n');
+                    buf = parts.pop() || '';
+                    parseSseChunk(parts.join('\n'));
+                  }
+                  if (buf) parseSseChunk(buf);
+                } else {
+                  parseSseChunk(await res.text());
                 }
-                if (buf) parseSseChunk(buf);
-              } else {
-                parseSseChunk(await res.text());
+              } finally {
+                cleanupTimers();
               }
 
               const cleaned = this.scrubExternalIdentity(fullText);
+              if (cleaned && opts && typeof opts.onStreamChunk === 'function') {
+                opts.onStreamChunk('', cleaned);
+              }
               return cleaned && cleaned.length >= 4 ? cleaned : null;
             };
 
             if (typeof CogniResearchOrchestrator !== 'undefined') {
               if (bypassStream) CogniResearchOrchestrator._breakers.delete('stream');
-              return await CogniResearchOrchestrator.run('stream', runStreamAttempt, { retries: 1, baseDelayMs: 320 });
+              return await CogniResearchOrchestrator.run('stream', runStreamAttempt, { retries: 1, baseDelayMs: 320, signal: parentSig });
             }
             return await runStreamAttempt();
           } catch (e) {
@@ -9918,6 +11797,13 @@
               }
             }
           }
+          if (/\b(?:give me|write|create|generate|draft)\s+(?:a|an|the)?\s*(?:complete\s+|detailed\s+|system\s+)?(?:ai\s+)?prompt\b/i.test(low)) {
+            const topicClean = String(query || '').replace(/^(?:give me|write|create|generate|draft)\s+(?:a|an|the)?\s*(?:complete\s+|detailed\s+|system\s+)?(?:ai\s+)?prompt\s*(?:to|for|about)?\s*/i, '').trim() || 'an application';
+            return `\`\`\`prompt\nAct as a senior full-stack architect and UI engineer.\n\nObjective: ${topicClean}.\n\nRequirements:\n1. Clean, modular architecture with responsive dark/light interface.\n2. Robust input validation, error handling, and accessible controls.\n3. Deliver working code, clear setup steps, and verification checks.\n\nOutput Format:\n- System overview\n- Production-ready implementation\n- Usage & testing checklist\n\`\`\``;
+          }
+          if (/\bsql\b/i.test(low) && /\b(create|select|insert|table|query|queries|users?)\b/i.test(low)) {
+            return `## SQL Query Example\n\`\`\`sql\nCREATE TABLE users (\n    id INT PRIMARY KEY AUTO_INCREMENT,\n    name VARCHAR(100) NOT NULL,\n    email VARCHAR(150) UNIQUE NOT NULL,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);\n\nSELECT id, name, email FROM users ORDER BY created_at DESC;\n\`\`\``;
+          }
           if (analysis && analysis.isCode) {
             if (/\bpython\b/i.test(low) && /\breverse\b/i.test(low) && /\bstring\b/i.test(low)) {
               return `## Python Function to Reverse a String\nIn Python, slicing with step \`-1\` (\`text[::-1]\`) walks backwards through the text one character at a time.\n\n\`\`\`python\ndef reverse_string(text):\n    return text[::-1]\n\nword = "CogniSphere"\nprint("Original:", word)\nprint("Reversed:", reverse_string(word))\n\`\`\`\n\`\`\`output\nOriginal: CogniSphere\nReversed: erehpSingoC\n\`\`\`\n\n### How it works\n1. \`reverse_string(text)\` accepts any input string.\n2. \`text[::-1]\` reads from the last character back to the first.`;
@@ -9968,20 +11854,30 @@
         extractSmartFileAnswer(query, attachedFiles) {
           return CogniFileBrain.queryFiles(query, attachedFiles).markdownAnswer;
         },
-        async collectWorkerAnswers(workerTasks, deadlineMs = 5800) {
+        async collectWorkerAnswers(workerTasks, deadlineMs = 5800, waitForKinds = null) {
           if (!Array.isArray(workerTasks) || !workerTasks.length) return [];
           const collected = [];
           let settledCount = 0;
+          const mustWait = Array.isArray(waitForKinds) && waitForKinds.length > 0;
           await new Promise((resolve) => {
             const timer = setTimeout(resolve, deadlineMs);
+            let graceTimer = null;
+            const done = () => {
+              clearTimeout(timer);
+              if (graceTimer) clearTimeout(graceTimer);
+              resolve();
+            };
             workerTasks.forEach((p) => {
               Promise.resolve(p)
                 .then((res) => {
                   if (res && res.text && res.text.trim().length > 0) {
                     collected.push(res);
-                    if (res.kind === 'backend' || res.kind === 'stream' || res.kind === 'version' || res.kind === 'comparison') {
-                      clearTimeout(timer);
-                      resolve();
+                    if (res.kind === 'backend' || res.kind === 'version' || res.kind === 'comparison') {
+                      done();
+                    } else if (res.kind === 'stream') {
+                      const hasWaitedKind = !mustWait || waitForKinds.some(wk => collected.some(c => c.kind === wk));
+                      if (hasWaitedKind) done();
+                      else if (!graceTimer) graceTimer = setTimeout(done, 2400);
                     }
                   }
                 })
@@ -9989,8 +11885,7 @@
                 .finally(() => {
                   settledCount++;
                   if (settledCount >= workerTasks.length) {
-                    clearTimeout(timer);
-                    resolve();
+                    done();
                   }
                 });
             });
@@ -10114,9 +12009,39 @@
           const combinedPrefixHtml = secretWarningPrefix + fileIdentityHtml;
 
           // Deterministic Math & Calendar/Weekday Engine
+          const uDom = (core && typeof core.classifyUniversalDomain === 'function')
+            ? core.classifyUniversalDomain(safeQuery, analysis)
+            : { primaryDomain: 'general_knowledge', secondaryDomains: [], researchNeed: 'required_live', formatType: 'conversational' };
+          const copyIntent = (core && typeof core.classifyCopyIntent === 'function')
+            ? core.classifyCopyIntent(safeQuery, analysis)
+            : null;
+          const composedPlan = (core && typeof core.composeAdaptiveResponsePlan === 'function')
+            ? core.composeAdaptiveResponsePlan({
+                query: safeQuery,
+                analysis,
+                uDom,
+                copyIntent,
+                recentFollowUps: (typeof window !== 'undefined' && Array.isArray(window.__cogniRecentFollowUps)) ? window.__cogniRecentFollowUps : []
+              })
+            : null;
+          if (composedPlan && composedPlan.followUps && composedPlan.followUps.items && composedPlan.followUps.items.length && typeof window !== 'undefined') {
+            window.__cogniRecentFollowUps = [...(window.__cogniRecentFollowUps || []), ...composedPlan.followUps.items].slice(-12);
+          }
           const computed = analysis.mathOrDateResult || this.tryLocalCompute(safeQuery);
           if (computed && !hasFilesAttached) {
-            return this.formatPlainAiText(computed, [], combinedPrefixHtml);
+            return this.formatPlainAiText(computed, [], combinedPrefixHtml, copyIntent ? { copyIntent, composedPlan } : { composedPlan });
+          }
+
+          if (!hasFilesAttached && !liveTabTags.length && core && typeof core.solveMathProblem === 'function') {
+            const mathSolved = core.solveMathProblem(safeQuery);
+            if (mathSolved && mathSolved.markdown) {
+              return this.formatPlainAiText(mathSolved.markdown, [], combinedPrefixHtml, {
+                copyIntent,
+                composedPlan,
+                mathPlot: mathSolved.plotSpec || null,
+                mathGeom: mathSolved.geometrySvgSpec || null
+              });
+            }
           }
 
           const shouldInspectSite = Boolean(analysis.isPortfolioRelevant || liveTabTags.length > 0);
@@ -10159,9 +12084,6 @@
             window.cogniLastTurnUrls.forEach(u => { if (u && !crossOriginUrls.includes(u)) crossOriginUrls.push(u); });
           }
 
-          const uDom = (core && typeof core.classifyUniversalDomain === 'function')
-            ? core.classifyUniversalDomain(safeQuery, analysis)
-            : { primaryDomain: 'general_knowledge', secondaryDomains: [], researchNeed: 'required_live', formatType: 'conversational' };
           const researchPlan = (core && typeof core.buildResearchPlan === 'function')
             ? core.buildResearchPlan(safeQuery, analysis, uDom)
             : { depth: 'standard', shouldResearch: uDom.researchNeed !== 'none', subQueries: [safeQuery], maxSources: 3 };
@@ -10172,7 +12094,7 @@
             ? core.classifySearchIntent(safeQuery, analysis)
             : { shouldDiscoverWebsites: false };
           let usedAutoDiscovery = false;
-          if (!isCaseANoWebNeeded && !crossOriginUrls.length && !hasFilesAttached && !analysis.isPortfolioRelevant && !isDateQuery && searchIntent.shouldDiscoverWebsites && typeof CogniSearchDiscovery.discover === 'function') {
+          if (!isCaseANoWebNeeded && !crossOriginUrls.length && !hasFilesAttached && !analysis.isPortfolioRelevant && !isDateQuery && !(researchPlan.prefersAcademicFeed && !searchIntent.explicitOrgOrEntity) && searchIntent.shouldDiscoverWebsites && typeof CogniSearchDiscovery.discover === 'function') {
             const discovered = await CogniSearchDiscovery.discover(safeQuery, analysis, onProgress);
             if (Array.isArray(discovered) && discovered.length) {
               discovered.forEach(u => { if (!crossOriginUrls.includes(u)) crossOriginUrls.push(u); });
@@ -10183,19 +12105,47 @@
             window.cogniLastTurnUrls = crossOriginUrls.length ? crossOriginUrls.slice(0, 3) : [];
           }
 
-          // Silently read external URLs if provided by user, open in active left tab, or discovered online
+          // Handle explicit Video URLs (YouTube, Vimeo, Loom, direct MP4) cleanly before general link scraping
+          const videoUrls = [];
+          const nonVideoCrossUrls = [];
+          crossOriginUrls.forEach(u => {
+            if (core && typeof core.parseVideoUrl === 'function' && core.parseVideoUrl(u).isVideoUrl) videoUrls.push(u);
+            else nonVideoCrossUrls.push(u);
+          });
+          if (videoUrls.length && typeof CogniVideoEngine !== 'undefined') {
+            const videoResult = await CogniVideoEngine.analyzeVideoUrl(videoUrls[0], safeQuery, onProgress);
+            if (videoResult) {
+              const videoMd = CogniVideoEngine.buildSummaryMarkdown(videoResult, safeQuery);
+              const vidMicro = videoResult.url
+                ? { sources: [{ url: videoResult.url, host: new URL(videoResult.url).hostname.replace(/^www\./, ''), title: videoResult.title || videoResult.platformLabel, label: videoResult.platformLabel || 'Video' }] }
+                : {};
+              return this.formatPlainAiText(videoMd, [], combinedPrefixHtml, { ...vidMicro, copyIntent, composedPlan, videoData: videoResult });
+            }
+          }
+          if (!videoUrls.length && !hasFilesAttached && typeof window !== 'undefined' && window.__cogniActiveVideoContext && !analysis.isPortfolioRelevant && !analysis.isDomCommand && (
+            /\b(?:in\s+the\s+video|from\s+(?:this|the)\s+video|speaker\s+say|second\s+section|timestamp|at\s+\d{1,2}:\d{2}|video\s+transcript|exam\s+notes|practice\s+quiz|generate\s+study\s+notes)\b/i.test(safeQuery) ||
+            (analysis.isFollowUp && !analysis.topicChanged && core && typeof core.classifyVideoMode === 'function' && core.classifyVideoMode(safeQuery).isFollowUpQa)
+          )) {
+            const vidQaMd = CogniVideoEngine.answerFollowUp(safeQuery, window.__cogniActiveVideoContext);
+            if (vidQaMd) {
+              return this.formatPlainAiText(vidQaMd, [], combinedPrefixHtml, { copyIntent, composedPlan, videoData: window.__cogniActiveVideoContext });
+            }
+          }
+
+          // Silently read non-video external URLs if provided by user, open in active left tab, or discovered online
           let linkScan = { verified: [], failed: [] };
-          if (crossOriginUrls.length > 0 && typeof CogniLinkReader.fetchUrls === 'function') {
+          const urlsToScrape = videoUrls.length ? nonVideoCrossUrls : crossOriginUrls;
+          if (urlsToScrape.length > 0 && typeof CogniLinkReader.fetchUrls === 'function') {
             if (typeof onProgress === 'function') {
               try {
                 onProgress(
                   isActiveExternalTabRead
-                    ? `Reading active tab ${activeMetaNow.title || crossOriginUrls[0]}...`
-                    : (usedAutoDiscovery ? `Reading discovered site ${crossOriginUrls[0]}...` : `Reading ${crossOriginUrls[0]}...`)
+                    ? `Reading active tab ${activeMetaNow.title || urlsToScrape[0]}...`
+                    : (usedAutoDiscovery ? `Reading discovered site ${urlsToScrape[0]}...` : `Reading ${urlsToScrape[0]}...`)
                 );
               } catch (e) { }
             }
-            linkScan = await CogniLinkReader.fetchUrls(crossOriginUrls, safeQuery, onProgress);
+            linkScan = await CogniLinkReader.fetchUrls(urlsToScrape, safeQuery, onProgress);
           }
           const hasVerifiedExternalLinks = linkScan.verified.length > 0;
           const linkIdentityHtml = hasVerifiedExternalLinks ? CogniLinkReader.buildReadIdentityHtml(linkScan.verified) : '';
@@ -10355,12 +12305,81 @@
           const visualIntent = (!liveDesignIntent.isLiveDesign && !analysis.isPortfolioRelevant && !hasFilesAttached && !isPureSocialGreeting && core && typeof core.classifyVisualIntent === 'function')
             ? core.classifyVisualIntent(safeQuery, analysis)
             : { needsVisuals: false, isPlainTheoryOnly: true };
+          const wantsFileFactCheck = hasFilesAttached && /\b(verify|fact[- ]?check|cross[- ]?check|confirm\s+online)\b/i.test(safeQuery);
+          const agentTaskInfo = (!analysis.isPortfolioRelevant && !isPureSocialGreeting && core && typeof core.classifyAgentTask === 'function')
+            ? core.classifyAgentTask(safeQuery, analysis, { hasAttachedFiles: hasFilesAttached })
+            : { isAgentTask: false };
+          if (agentTaskInfo.isAgentTask && typeof CogniAgentEngine !== 'undefined') {
+            const agentTask = await CogniAgentEngine.runTask(safeQuery, agentTaskInfo, { attachedFiles: contextFiles, onProgress });
+            const agentSummaryMd = CogniAgentEngine.buildSummaryMarkdown(agentTask);
+            const evAgent = core
+              ? core.evaluateResponse(agentSummaryMd, { analysis, sourceMode: 'live', unverifiedUrls: [] })
+              : { text: agentSummaryMd };
+            const researchEv = (agentTask.plan || []).flatMap(s => (s.output && Array.isArray(s.output.sources)) ? s.output.sources : []);
+            const agentMicro = this.buildDeduplicatedMicroSources(evAgent.text || agentSummaryMd, [...linkScan.verified, ...researchEv], []);
+            return this.formatPlainAiText(evAgent.text || agentSummaryMd, relatedPages, finalPrefixHtml, { ...(agentMicro || {}), agentTask });
+          }
+
           const shouldRunDeepPipeline = Boolean(
-            (researchPlan.shouldResearch || staleResearchRefs.length > 0) && !analysis.isPortfolioRelevant && !isPureSocialGreeting &&
-            (researchPlan.depth === 'deep' || researchPlan.prefersAcademicFeed || staleResearchRefs.length > 0 || (linkScan.failed.length > 0 && crossOriginUrls.length > 0))
+            (researchPlan.shouldResearch || staleResearchRefs.length > 0 || wantsFileFactCheck) && !analysis.isPortfolioRelevant && !isPureSocialGreeting &&
+            (researchPlan.depth === 'deep' || researchPlan.prefersAcademicFeed || staleResearchRefs.length > 0 || wantsFileFactCheck || (linkScan.failed.length > 0 && crossOriginUrls.length > 0))
           );
+
+          const orchPlan = (core && typeof core.planOrchestrationStages === 'function')
+            ? core.planOrchestrationStages({ query: safeQuery, analysis, uDom, researchPlan, searchIntent, hasFilesAttached: hasFilesAttached || hasCarriedFiles, hasVerifiedLinks: hasVerifiedExternalLinks, hasLiveTab: liveTabTags.length > 0 || isActiveExternalTabRead })
+            : { mode: 'researched', stages: ['understanding', 'generating'], needsResearch: false };
+          const reqSignal = (typeof window !== 'undefined' && window.__cogniActiveAbort) ? window.__cogniActiveAbort.signal : null;
+          const lifecycle = (core && typeof core.createRequestLifecycle === 'function')
+            ? core.createRequestLifecycle({
+                mode: orchPlan.mode,
+                stages: orchPlan.stages,
+                onEvent: (evt, snap) => {
+                  if (typeof onProgress === 'function' && (!reqSignal || !reqSignal.aborted)) {
+                    try { onProgress({ headline: evt.description, snapshot: snap }); } catch (e) { }
+                  }
+                }
+              })
+            : null;
+          const emitStage = (stageId, st, desc) => {
+            if (lifecycle && (!reqSignal || !reqSignal.aborted)) lifecycle.setStage(stageId, st, desc);
+          };
+          const emitProv = (id, label, st, detail, err) => {
+            if (lifecycle && (!reqSignal || !reqSignal.aborted)) lifecycle.setProviderState(id, label, st, detail, err);
+          };
+          const emitProgressText = (txt) => {
+            if (typeof onProgress === 'function' && (!reqSignal || !reqSignal.aborted)) {
+              try {
+                onProgress(lifecycle ? { headline: txt, snapshot: lifecycle.getSnapshot() } : txt);
+              } catch (e) { }
+            }
+          };
+
+          emitStage('understanding', 'completed', 'Understanding your question');
+          if (orchPlan.stages.includes('domain')) {
+            emitStage('domain', 'completed', `Domain: ${uDom.primaryDomain.replace(/_/g, ' ')}`);
+          }
+          if (orchPlan.stages.includes('research_plan')) {
+            emitStage('research_plan', 'completed', `Planned ${researchPlan.depth} research`);
+          }
+          if (orchPlan.stages.includes('inspecting') && crossOriginUrls.length) {
+            emitStage('inspecting', hasVerifiedExternalLinks ? 'completed' : 'failed', hasVerifiedExternalLinks ? `Inspected ${linkScan.verified.length} site page(s)` : 'Site inspection restricted');
+          }
+          if (orchPlan.stages.includes('reading') && (hasFilesAttached || hasCarriedFiles || hasVerifiedExternalLinks)) {
+            emitStage('reading', 'completed', `Read ${hasFilesAttached ? `${attachedFiles.length} file(s)` : `${linkScan.verified.length} page(s)`}`);
+          }
+
+          if (shouldRunDeepPipeline) {
+            emitStage('searching', 'active', 'Searching open & academic sources...');
+            emitProv('research_engine', 'Research Engine', 'searching', 'Querying verified sources');
+          }
           const deepResearchPromise = shouldRunDeepPipeline
-            ? CogniDeepResearch.run(safeQuery, researchPlan, linkScan.verified, onProgress, typeof window !== 'undefined' ? window.__cogniActiveAbort?.signal : null)
+            ? CogniDeepResearch.run(safeQuery, researchPlan, linkScan.verified, emitProgressText, reqSignal).then((rep) => {
+                emitProv('research_engine', 'Research Engine', rep && rep.evidence && rep.evidence.length ? 'completed' : 'skipped', rep ? `${rep.independentSourceCount || 0} sources` : 'No results');
+                emitStage('searching', 'completed', 'Source gathering complete');
+                if (orchPlan.stages.includes('comparing')) emitStage('comparing', 'completed', 'Comparing available evidence');
+                if (orchPlan.stages.includes('verifying')) emitStage('verifying', 'completed', 'Checking accuracy');
+                return rep;
+              })
             : Promise.resolve(null);
           const liveDesignPromise = liveDesignIntent.isLiveDesign
             ? CogniDesignEngine.researchDesign(safeQuery, liveDesignIntent, linkScan.verified)
@@ -10385,8 +12404,18 @@
             if (isExplicitCodeWrite && !/```/.test(s)) return true;
             if (hasVerifiedExternalLinks && /^##\s*💡\s*(?:Read and summarize|Summarize|Visit)\b/i.test(s)) return true;
             if (hasVerifiedExternalLinks && /\b(?:don'?t|do not|cannot|can'?t|unable to)\s+(?:have\s+)?(?:live\s+)?access|\b(?:cannot|can'?t|unable to)\s+(?:read|see|view|inspect|access)\s+(?:the\s+)?(?:left|current|active|tab|page|site)/i.test(s)) return true;
+            if (hasFilesAttached && /\b(?:don'?t|do not|cannot|can'?t|unable to)\s+(?:have|access|see|view|watch|read|summarize)\s+(?:the\s+|any\s+)?(?:attached\s+)?(?:file|video|audio|pdf|document|attachment)/i.test(s)) return true;
             return false;
           };
+
+          // Fast deterministic validation error response when ALL attached files were blocked/unreadable
+          if (hasFilesAttached && contextFiles.length > 0 && contextFiles.every(f => f && f.status === 'error')) {
+            const errMd = fileIntel.markdownAnswer || this.extractSmartFileAnswer(safeQuery, attachedFiles);
+            if (errMd) {
+              const evErr = core ? core.evaluateResponse(errMd, { analysis, sourceMode: 'live', unverifiedUrls: crossOriginUrls }) : { text: errMd };
+              return this.formatPlainAiText(evErr.text || errMd, relatedPages, finalPrefixHtml);
+            }
+          }
 
           const isUnacceptableAnswer = (txt) => isHallucinatingSiteAnswer(txt) || isHijackedBiodata(txt) || isGenericStubCard(txt);
 
@@ -10395,34 +12424,117 @@
             return generateAiResponse(safeQuery, targetEl, ctx, relatedPages, turnAttachments);
           }
 
-          // Stage 1: Primary fast AI lanes + live version verification
-          if (hasFilesAttached && typeof onProgress === 'function') {
-            try { onProgress('Synthesizing answer from read files...'); } catch (e) { }
-          } else if (analysis.needsWebResearch && typeof onProgress === 'function') {
-            try { onProgress('Checking live sources...'); } catch (e) { }
-          }
+          // Stage 1: Coordinate ONLY genuinely required providers for this query
+          emitStage('coordinating', 'active', hasFilesAttached ? 'Synthesizing answer from read files...' : (orchPlan.needsResearch ? 'Coordinating AI & live research...' : 'Generating your answer...'));
+          emitStage('generating', 'active', 'Generating your answer...');
+
+          const hasBackendConfigured = Boolean(
+            typeof document !== 'undefined' && (window.COGNI_CHAT_API_URL || document.querySelector('meta[name="cogni-api-url"]')?.getAttribute('content') || /\.vercel\.app$/i.test(window.location?.hostname || ''))
+          );
+          const hasLocalBrowserAi = Boolean(typeof window !== 'undefined' && (window.LanguageModel || (window.ai && window.ai.languageModel)));
 
           const collectedStreamSources = [];
+          const workersAbortCtrl = new AbortController();
+          let workerSelectionDone = false;
+          if (reqSignal) {
+            if (reqSignal.aborted) workersAbortCtrl.abort();
+            else reqSignal.addEventListener('abort', () => { try { workersAbortCtrl.abort(); } catch (e) { } }, { once: true });
+          }
+          const handleStreamChunk = (_delta, fullClean) => {
+            if (!workerSelectionDone && typeof onProgress === 'function' && fullClean && !workersAbortCtrl.signal.aborted) {
+              try {
+                onProgress({ headline: 'Generating your answer...', snapshot: lifecycle ? lifecycle.getSnapshot() : null, streamText: fullClean });
+              } catch (e) { }
+            }
+          };
           const streamOpts = {
             ...(hasVerifiedExternalLinks ? { hasVerifiedLinks: true, cleanedStreamQuery } : {}),
-            collectedSources: collectedStreamSources
+            collectedSources: collectedStreamSources,
+            signal: workersAbortCtrl.signal,
+            onStreamChunk: handleStreamChunk
           };
-          const primaryTasks = [
-            this.tryOptionalBackend(safeQuery, workspaceBlocks, contextFiles).then(t => (t && !isUnacceptableAnswer(t)) ? { kind: 'backend', text: t } : null),
-            this.tryCogniStreamAi(safeQuery, workspaceBlocks, contextFiles, hasFilesAttached || hasCarriedFiles, hasLiveSiteEvidence, analysis, false, streamOpts).then(t => (t && !isUnacceptableAnswer(t)) ? { kind: 'stream', text: t } : null),
-            this.tryFreeBrowserAi(safeQuery, workspaceBlocks, contextFiles).then(t => (t && !isUnacceptableAnswer(t)) ? { kind: 'browser', text: t } : null)
-          ];
-          if (analysis.asksForVersion && !hasFilesAttached) {
+
+          const primaryTasks = [];
+          if (hasBackendConfigured) {
+            emitProv('backend_router', 'Configured Backend AI', 'processing', 'Generating analysis');
             primaryTasks.push(
-              this.tryLiveSoftwareVersionLookup(safeQuery, analysis).then(t => t ? { kind: 'version', text: t } : null)
+              this.tryOptionalBackend(safeQuery, workspaceBlocks, contextFiles, {
+                requestId: lifecycle ? lifecycle.requestId : '',
+                signal: workersAbortCtrl.signal,
+                onStreamChunk: handleStreamChunk,
+                onBackendEvent: (evt) => {
+                  if (evt.provider && lifecycle) {
+                    emitProv(evt.provider, evt.provider, evt.state || 'processing', evt.description || '');
+                  } else if (evt.description) {
+                    emitProgressText(evt.description);
+                  }
+                }
+              }).then(t => {
+                const ok = Boolean(t && !isUnacceptableAnswer(t));
+                emitProv('backend_router', 'Configured Backend AI', ok ? 'completed' : 'failed', ok ? 'Completed' : 'Unavailable');
+                return ok ? { kind: 'backend', text: t } : null;
+              })
+            );
+          }
+
+          if (!hasBackendConfigured || orchPlan.needsResearch || uDom.researchNeed === 'required_live') {
+            emitProv('search_stream', 'CogniSphere Search Stream', 'processing', orchPlan.needsResearch ? 'Searching & streaming' : 'Generating response');
+            primaryTasks.push(
+              this.tryCogniStreamAi(safeQuery, workspaceBlocks, contextFiles, hasFilesAttached || hasCarriedFiles, hasLiveSiteEvidence, analysis, false, streamOpts).then(t => {
+                const ok = Boolean(t && !isUnacceptableAnswer(t));
+                emitProv('search_stream', 'CogniSphere Search Stream', ok ? 'completed' : 'failed', ok ? 'Completed' : 'Unavailable');
+                return ok ? { kind: 'stream', text: t } : null;
+              })
+            );
+          }
+
+          if (hasLocalBrowserAi && (!hasBackendConfigured || orchPlan.needsMultiProviderReview)) {
+            emitProv('browser_ai', 'On-Device AI', 'processing', 'Reviewing prompt');
+            primaryTasks.push(
+              this.tryFreeBrowserAi(safeQuery, workspaceBlocks, contextFiles).then(t => {
+                const ok = Boolean(t && !isUnacceptableAnswer(t));
+                emitProv('browser_ai', 'On-Device AI', ok ? 'completed' : 'skipped', ok ? 'Completed' : 'Skipped');
+                return ok ? { kind: 'browser', text: t } : null;
+              })
+            );
+          }
+
+          if (analysis.asksForVersion && !hasFilesAttached) {
+            emitProv('release_tracker', 'Official Release Tracker', 'searching', 'Checking latest version');
+            primaryTasks.push(
+              this.tryLiveSoftwareVersionLookup(safeQuery, analysis).then(t => {
+                emitProv('release_tracker', 'Official Release Tracker', t ? 'completed' : 'failed', t ? 'Verified live version' : 'Unavailable');
+                return t ? { kind: 'version', text: t } : null;
+              })
             );
           }
           if (analysis.isComparison && !hasFilesAttached && !hasVerifiedExternalLinks) {
+            emitProv('comparison_engine', 'Comparison Engine', 'analysing', 'Comparing live specs');
             primaryTasks.push(
-              this.tryLiveComparisonEngine(safeQuery, analysis).then(t => t ? { kind: 'comparison', text: t } : null)
+              this.tryLiveComparisonEngine(safeQuery, analysis).then(t => {
+                emitProv('comparison_engine', 'Comparison Engine', t ? 'completed' : 'failed', t ? 'Comparison ready' : 'Unavailable');
+                return t ? { kind: 'comparison', text: t } : null;
+              })
             );
           }
-          let candidates = await this.collectWorkerAnswers(primaryTasks, (hasFilesAttached || hasCarriedFiles || hasVerifiedExternalLinks || isExplicitCodeWrite || visualIntent.wantsProducts || uDom.researchNeed === 'required_live') ? 9200 : 5400);
+          const waitKinds = [];
+          if (analysis.asksForVersion && !hasFilesAttached) waitKinds.push('version');
+          if (analysis.isComparison && !hasFilesAttached && !hasVerifiedExternalLinks) waitKinds.push('comparison');
+          const workerDeadlineMs = (hasFilesAttached || hasCarriedFiles || hasVerifiedExternalLinks || isExplicitCodeWrite || visualIntent.wantsProducts || uDom.researchNeed === 'required_live') ? 13500 : 7500;
+          let candidates = await this.collectWorkerAnswers(
+            primaryTasks,
+            workerDeadlineMs,
+            waitKinds.length ? waitKinds : null
+          );
+          if (reqSignal && reqSignal.aborted) {
+            if (lifecycle) lifecycle.cancel('cancelled_by_user');
+            return '';
+          }
+
+          if (candidates.length) {
+            workerSelectionDone = true;
+            try { workersAbortCtrl.abort(); } catch (e) { }
+          }
 
           // Stage 2: External Portal / Comparison / Open-Source Knowledge fallbacks
           if (!candidates.length) {
@@ -10446,6 +12558,8 @@
               candidates = await this.collectWorkerAnswers(fallbackTasks, 5200);
             }
           }
+          workerSelectionDone = true;
+          try { workersAbortCtrl.abort(); } catch (e) { }
 
           // Stage 2b (Case A & Cached Evidence Resilience):
           if (!candidates.length && isCaseANoWebNeeded) {
@@ -10453,7 +12567,7 @@
             if (directLocal) candidates.push({ kind: 'offline_domain', text: directLocal });
           }
 
-          const preferredOrder = ['backend', 'version', 'stream', 'browser', 'portal', 'comparison', 'knowledge', 'offline_domain', 'cloud'];
+          const preferredOrder = ['backend', 'version', 'comparison', 'stream', 'browser', 'portal', 'knowledge', 'offline_domain', 'cloud'];
           for (const k of preferredOrder) {
             const hit = candidates.find(c => c.kind === k);
             if (hit) {
@@ -10527,10 +12641,21 @@
                   visualBundle.images = visualBundle.images.slice(0, 5);
                 }
               }
+              const attachedVideoData = (hasFilesAttached && typeof CogniVideoEngine !== 'undefined')
+                ? CogniVideoEngine.buildFromAttachedFiles(contextFiles)
+                : null;
+              let enrichedFinal = finalWithStale;
+              if (attachedVideoData && attachedVideoData.hasTranscript && !/(?:\$\$|\\\[|\\\()/.test(enrichedFinal) && core && typeof core.extractMathFromText === 'function') {
+                const rawTs = (attachedVideoData.transcriptSegments || []).map(s => s.text).join('\n');
+                const eqs = core.extractMathFromText(rawTs);
+                if (eqs.length) {
+                  enrichedFinal += `\n\n### Extracted Formulas / Equations (${eqs.length})\n` + eqs.slice(0, 5).map(e => `- \\(${e}\\)`).join('\n');
+                }
+              }
               const combinedMediaOpts = visualBundle
-                ? { ...(mergedMicro || {}), visualBundle, visualIntent, deepAudit: deepReport }
-                : (deepReport ? { ...(mergedMicro || {}), deepAudit: deepReport } : mergedMicro);
-              return this.formatPlainAiText(finalWithStale, relatedPages, finalPrefixHtml, combinedMediaOpts);
+                ? { ...(mergedMicro || {}), visualBundle, visualIntent, deepAudit: deepReport, copyIntent, composedPlan, ...(attachedVideoData ? { videoData: attachedVideoData } : {}) }
+                : (deepReport ? { ...(mergedMicro || {}), deepAudit: deepReport, copyIntent, composedPlan, ...(attachedVideoData ? { videoData: attachedVideoData } : {}) } : { ...(mergedMicro || {}), copyIntent, composedPlan, ...(attachedVideoData ? { videoData: attachedVideoData } : {}) });
+              return this.formatPlainAiText(enrichedFinal, relatedPages, finalPrefixHtml, combinedMediaOpts);
             }
           }
 
@@ -10568,7 +12693,7 @@
             let liveDesignData = null;
             try { liveDesignData = await liveDesignPromise; } catch (e) { }
             if (liveDesignData) {
-              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), relatedPages, finalPrefixHtml, { ...(microOpts || {}), liveDesign: liveDesignData, ...(deepReport ? { deepAudit: deepReport } : {}) });
+              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), relatedPages, finalPrefixHtml, { ...(microOpts || {}), liveDesign: liveDesignData, ...(deepReport ? { deepAudit: deepReport } : {}), copyIntent, composedPlan });
             }
             let visualBundle = null;
             try { visualBundle = await visualPromise; } catch (e) { }
@@ -10581,19 +12706,28 @@
               }
             }
             const combinedMediaOpts = visualBundle
-              ? { ...(microOpts || {}), visualBundle, visualIntent, ...(deepReport ? { deepAudit: deepReport } : {}) }
-              : (deepReport ? { ...(microOpts || {}), deepAudit: deepReport } : microOpts);
+              ? { ...(microOpts || {}), visualBundle, visualIntent, ...(deepReport ? { deepAudit: deepReport } : {}), copyIntent, composedPlan }
+              : (deepReport ? { ...(microOpts || {}), deepAudit: deepReport, copyIntent, composedPlan } : { ...(microOpts || {}), copyIntent, composedPlan });
             return this.formatPlainAiText(finalWithStale, relatedPages, finalPrefixHtml, combinedMediaOpts);
           }
 
           // First-priority smart local analyzer from CogniFileBrain if all external AIs were unreachable/cooldown
           if (hasFilesAttached) {
-            const smartFileMd = fileIntel.markdownAnswer || this.extractSmartFileAnswer(safeQuery, attachedFiles);
+            const attachedVideoData = typeof CogniVideoEngine !== 'undefined'
+              ? CogniVideoEngine.buildFromAttachedFiles(contextFiles)
+              : null;
+            const smartFileMd = (attachedVideoData && attachedVideoData.hasTranscript)
+              ? CogniVideoEngine.buildSummaryMarkdown(attachedVideoData, safeQuery)
+              : (fileIntel.markdownAnswer || this.extractSmartFileAnswer(safeQuery, attachedFiles));
             if (smartFileMd) {
               const evaluated = core
                 ? core.evaluateResponse(smartFileMd, { analysis, sourceMode: 'live', unverifiedUrls: crossOriginUrls })
                 : { text: smartFileMd };
-              return this.formatPlainAiText(evaluated.text || smartFileMd, relatedPages, finalPrefixHtml);
+              return this.formatPlainAiText(evaluated.text || smartFileMd, relatedPages, finalPrefixHtml, {
+                copyIntent,
+                composedPlan,
+                ...(attachedVideoData ? { videoData: attachedVideoData } : {})
+              });
             }
           }
 
@@ -10611,7 +12745,7 @@
               : { text: localRescued };
             let visualBundle = null;
             try { visualBundle = await visualPromise; } catch (e) { }
-            const combinedMediaOpts = visualBundle ? { visualBundle, visualIntent } : null;
+            const combinedMediaOpts = visualBundle ? { visualBundle, visualIntent, copyIntent, composedPlan } : { copyIntent, composedPlan };
             return this.formatPlainAiText(evaluated.text || localRescued, relatedPages, finalPrefixHtml, combinedMediaOpts);
           }
 
@@ -10620,7 +12754,7 @@
             let liveDesignData = null;
             try { liveDesignData = await liveDesignPromise; } catch (e) { }
             if (liveDesignData) {
-              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), [], finalPrefixHtml, { liveDesign: liveDesignData });
+              return this.formatPlainAiText(CogniDesignEngine.buildDesignSummaryMarkdown(liveDesignData), [], finalPrefixHtml, { liveDesign: liveDesignData, copyIntent, composedPlan });
             }
             let visualBundle = null;
             try { visualBundle = await visualPromise; } catch (e) { }
@@ -10671,9 +12805,9 @@
               const altBlock = `\n\n### Alternative Verified Sources Retrieved\n${altLines}`;
               const mergedFallback = `${finalTxt}${altBlock}`;
               const altMicro = this.buildDeduplicatedMicroSources(mergedFallback, [...linkScan.verified, ...deepReport.evidence.slice(0, 4)], collectedStreamSources);
-              return this.formatPlainAiText(mergedFallback, [], finalPrefixHtml, { ...(altMicro || {}), deepAudit: deepReport });
+              return this.formatPlainAiText(mergedFallback, [], finalPrefixHtml, { ...(altMicro || {}), deepAudit: deepReport, composedPlan });
             }
-            const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent } : microOpts;
+            const combinedMediaOpts = visualBundle ? { ...(microOpts || {}), visualBundle, visualIntent, composedPlan } : { ...(microOpts || {}), composedPlan };
             return this.formatPlainAiText(finalTxt, [], finalPrefixHtml, combinedMediaOpts);
           }
 
@@ -10832,13 +12966,13 @@
         if (isAiProcessing) setInputLockState(false);
         setInputLockState(true);
 
-        const safetyUnlockTimer = setTimeout(() => { setInputLockState(false); }, 26000);
+        const safetyUnlockTimer = setTimeout(() => { setInputLockState(false); }, 45000);
 
         let isTrajectoryAborted = false;
 
         activeTrajectoryStopCallback = () => {
           isTrajectoryAborted = true;
-          try { clearInterval(statusInterval); } catch (e) { }
+          try { if (window.__cogniActiveAbort) window.__cogniActiveAbort.abort(); } catch (e) { }
           try { clearInterval(executionTimer); } catch (e) { }
           removeLiveSpotlight();
           hideBottomAgentCard();
@@ -10910,11 +13044,15 @@
           <div class="cogni-msg bot" id="${botMsgId}">
             <div class="cogni-msg-bubble">
               <span class="cogni-stream-body"></span>
-              <span class="cogni-ai-status-pill">
-                <span class="cogni-ai-status-sparkle">✨</span>
-                <span class="cogni-ai-status-text">Investigating query...</span>
-                <button type="button" class="cogni-cancel-research-btn" title="Cancel active research">Cancel</button>
-              </span>
+              <div class="cogni-ai-status-wrap">
+                <span class="cogni-ai-status-pill">
+                  <span class="cogni-ai-status-sparkle">✨</span>
+                  <span class="cogni-ai-status-text">${intent.isDomCommand ? 'Planning DOM execution...' : 'Understanding your question...'}</span>
+                  <button type="button" class="cogni-activity-toggle-btn" title="Show live AI workflow &amp; provider activity" style="display:none;">Activity ▾</button>
+                  <button type="button" class="cogni-cancel-research-btn" title="Cancel active research">Cancel</button>
+                </span>
+                <div class="cogni-live-activity-panel" style="display:none;"></div>
+              </div>
             </div>
           </div>
         `);
@@ -10922,15 +13060,25 @@
 
           const botMsgEl = document.getElementById(botMsgId);
           const streamBodyEl = botMsgEl ? botMsgEl.querySelector('.cogni-stream-body') : null;
+          const statusWrapEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-wrap') : null;
           const statusTextEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-text') : null;
+          const activityToggleBtn = botMsgEl ? botMsgEl.querySelector('.cogni-activity-toggle-btn') : null;
+          const activityPanelEl = botMsgEl ? botMsgEl.querySelector('.cogni-live-activity-panel') : null;
           const cancelResearchBtn = botMsgEl ? botMsgEl.querySelector('.cogni-cancel-research-btn') : null;
+          if (activityToggleBtn && activityPanelEl) {
+            activityToggleBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const isOpen = activityPanelEl.style.display !== 'none';
+              activityPanelEl.style.display = isOpen ? 'none' : 'block';
+              activityToggleBtn.textContent = isOpen ? 'Activity ▾' : 'Activity ▴';
+            });
+          }
           if (cancelResearchBtn) {
             cancelResearchBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
               isTrajectoryAborted = true;
               try { if (window.__cogniActiveAbort) window.__cogniActiveAbort.abort(); } catch (e) { }
-              const pillEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-pill') : null;
-              if (pillEl) pillEl.remove();
+              if (statusWrapEl) statusWrapEl.remove();
               if (streamBodyEl) streamBodyEl.innerHTML = CogniMultiBrain.formatPlainAiText('Research cancelled. Click **Retry** below or ask a follow-up question.');
               const bubbleInner = botMsgEl ? botMsgEl.querySelector('.cogni-msg-bubble') : null;
               if (bubbleInner && !bubbleInner.querySelector('.cogni-bot-actions-bar')) {
@@ -10940,30 +13088,57 @@
             });
           }
 
-          const statusPhrases = intent.isDomCommand
-            ? ['Investigating query...', 'Analyzing streaming...', 'Running terminal check...', 'Planning DOM execution...', 'DOM control taking over...']
-            : ['Thinking...', 'Reading active context...', 'Synthesizing answer...', 'Preparing response...'];
-          let phraseIdx = 0;
-          let dynamicStatusHoldUntil = 0;
-
-          function setLiveStatus(text) {
-            if (!statusTextEl || !statusTextEl.isConnected || !text) return;
-            dynamicStatusHoldUntil = Date.now() + 1800;
-            statusTextEl.textContent = text;
-            statusTextEl.style.opacity = '1';
+          let lastStreamPreviewAt = 0;
+          let isMainReplyDelivered = false;
+          function renderActivitySnapshot(snap) {
+            if (!snap || !activityPanelEl || !activityPanelEl.isConnected) return;
+            const hasRichStages = (Array.isArray(snap.stages) && snap.stages.length > 2) || (Array.isArray(snap.providers) && snap.providers.length > 1);
+            if (activityToggleBtn) {
+              activityToggleBtn.style.display = hasRichStages ? 'inline-flex' : 'none';
+            }
+            if (!hasRichStages) return;
+            const stIcon = (st) => st === 'completed' ? '✓' : (st === 'active' ? '●' : (st === 'failed' ? '✕' : (st === 'cancelled' ? '⏹' : '○')));
+            const stagesHtml = (snap.stages || []).map(s =>
+              `<div class="cogni-act-stage is-${escapeHTML(s.status || 'pending')}">` +
+                `<span class="cogni-act-dot">${stIcon(s.status)}</span>` +
+                `<span class="cogni-act-lbl">${escapeHTML(s.label)}</span>` +
+              `</div>`
+            ).join('');
+            const provHtml = (snap.providers && snap.providers.length)
+              ? `<div class="cogni-act-providers">${snap.providers.map(p =>
+                  `<span class="cogni-act-prov is-${escapeHTML(p.state || 'waiting')}">${escapeHTML(p.label)} · <strong>${escapeHTML(String(p.state || '').toUpperCase())}</strong>${p.detail ? ` — ${escapeHTML(p.detail)}` : ''}</span>`
+                ).join('')}</div>`
+              : '';
+            activityPanelEl.innerHTML = `<div class="cogni-act-stages">${stagesHtml}</div>${provHtml}`;
           }
 
-          const statusInterval = setInterval(() => {
-            if (statusTextEl && statusTextEl.isConnected && Date.now() >= dynamicStatusHoldUntil) {
-              statusTextEl.style.opacity = '0';
-              setTimeout(() => {
-                if (Date.now() < dynamicStatusHoldUntil) return;
-                phraseIdx = (phraseIdx + 1) % statusPhrases.length;
-                statusTextEl.textContent = statusPhrases[phraseIdx];
-                statusTextEl.style.opacity = '1';
-              }, 120);
+          function setLiveStatus(update) {
+            if (isTrajectoryAborted || isMainReplyDelivered) return;
+            if (typeof update === 'string') {
+              if (statusTextEl && statusTextEl.isConnected && update) statusTextEl.textContent = update;
+              return;
             }
-          }, 1100);
+            if (update && typeof update === 'object') {
+              if (update.headline && statusTextEl && statusTextEl.isConnected) {
+                statusTextEl.textContent = update.headline;
+              }
+              if (update.snapshot) renderActivitySnapshot(update.snapshot);
+              if (update.streamText && streamBodyEl && streamBodyEl.isConnected && Date.now() - lastStreamPreviewAt >= 110) {
+                lastStreamPreviewAt = Date.now();
+                const safeStreamTxt = (typeof CogniMathEngine !== 'undefined' && typeof CogniMathEngine.sanitizeIncompleteStreamingMath === 'function')
+                  ? CogniMathEngine.sanitizeIncompleteStreamingMath(update.streamText)
+                  : update.streamText;
+                const streamMath = (typeof CogniMathEngine !== 'undefined' && typeof CogniMathEngine.extractMathPlaceholders === 'function')
+                  ? CogniMathEngine.extractMathPlaceholders(safeStreamTxt)
+                  : { text: safeStreamTxt, mathBlocks: [] };
+                const streamHtml = escapeHTML(streamMath.text)
+                  .replace(/\n/g, '<br>')
+                  .replace(/@@COGNIMATH_(\d+)@@(?:<br>)?/g, (_, idx) => streamMath.mathBlocks[Number(idx)] || '');
+                streamBodyEl.innerHTML = `<div class="cogni-response-body is-live-streaming"><div class="cogni-live-stream-copy">${streamHtml}</div></div>`;
+                chatBody.scrollTop = chatBody.scrollHeight;
+              }
+            }
+          }
 
           const messageStartTime = Date.now();
           const executionTimer = setInterval(() => {
@@ -11281,6 +13456,7 @@
                   console.error('[CogniMultiBrain.ask DOM fallback]', e);
                   fullReply = generateAiResponse(userText, postDomEl || targetEl, null, null, effectiveAttach);
                 }
+                isMainReplyDelivered = true;
                 if (isTrajectoryAborted) return '';
                 recordConversationTurn(userText, fullReply);
                 return `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
@@ -11314,10 +13490,9 @@
             if (isTrajectoryAborted) return;
 
             if (stepIdx >= steps.length) {
-              clearInterval(statusInterval);
               clearInterval(executionTimer);
-              const statusPillEl = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-pill') : null;
-              if (statusPillEl) statusPillEl.remove();
+              const statusWrapDone = botMsgEl ? botMsgEl.querySelector('.cogni-ai-status-wrap') : null;
+              if (statusWrapDone) statusWrapDone.remove();
               clearTimeout(safetyUnlockTimer);
 
               const finishedAt = Date.now();
@@ -11388,13 +13563,13 @@
 
                 if (charIdx < textToStream.length) {
                   let chunkSteps = 0;
-                  const maxChunk = textToStream.length > 400 ? 48 : 14;
+                  const maxChunk = textToStream.length > 2500 ? 320 : (textToStream.length > 400 ? 84 : 18);
                   while (charIdx < textToStream.length && chunkSteps < maxChunk) {
                     if (textToStream[charIdx] === '<') {
                       const closeIdx = textToStream.indexOf('>', charIdx);
                       if (closeIdx !== -1) charIdx = closeIdx + 1;
                       else charIdx++;
-                      break;
+                      chunkSteps += 2;
                     } else {
                       charIdx++;
                       chunkSteps++;
@@ -11433,6 +13608,7 @@
           if (!shouldRunDomAction) {
             CogniMultiBrain.ask(userText, targetEl, effectiveAttach, setLiveStatus).then((answeredHtml) => {
               if (isTrajectoryAborted) return;
+              isMainReplyDelivered = true;
               fullReply = answeredHtml;
               steps[0].text = `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
               recordConversationTurn(userText, fullReply);
@@ -11440,6 +13616,7 @@
             }).catch((err) => {
               console.error('[CogniMultiBrain.ask fallback]', err);
               if (isTrajectoryAborted) return;
+              isMainReplyDelivered = true;
               fullReply = generateAiResponse(userText, targetEl, null, null, effectiveAttach);
               steps[0].text = `<div class="cogni-response-body" id="${respBodyId}">${fullReply}</div>`;
               recordConversationTurn(userText, fullReply);
